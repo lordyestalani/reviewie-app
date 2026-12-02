@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="560" viewBox="0 0 720 560" role="img" aria-labelledby="title description">
+  <title id="title">The butterfly life cycle</title>
+  <desc id="description">Four labeled stages are connected clockwise. Egg leads to Caterpillar, then Chrysalis, then Adult butterfly, and back to Egg.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 12 12" markerWidth="5" markerHeight="5" refX="10" refY="6" orient="auto">
+      <path d="M1 1 10 6 1 11" fill="none" stroke="#37634c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="720" height="560" rx="34" fill="#f7f6eb"/>
+  <g fill="none" stroke="#37634c" stroke-width="4" stroke-linecap="round" marker-end="url(#arrow)">
+    <path d="M290 133h123"/>
+    <path d="M526 248v63"/>
+    <path d="M425 409H302"/>
+    <path d="M194 313v-65"/>
+  </g>
+  <g transform="translate(194 134)">
+    <circle r="73" fill="#e8edcd"/>
+    <path d="M-54 35C-69 0-38-36 54-39 56 26 8 58-40 40" fill="#78a65d" stroke="#31594a" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M-54 45C-34 28 11-10 46-30m-72 53-6-26m26 9 23 1" fill="none" stroke="#3c7250" stroke-width="3" stroke-linecap="round"/>
+    <g fill="#fff2bc" stroke="#426247" stroke-width="2">
+      <ellipse cx="1" cy="-14" rx="9" ry="13" transform="rotate(18)"/>
+      <ellipse cx="20" cy="-4" rx="9" ry="13" transform="rotate(20)"/>
+      <ellipse cx="-13" cy="5" rx="9" ry="13" transform="rotate(24)"/>
+    </g>
+  </g>
+  <g transform="translate(526 134)">
+    <circle r="73" fill="#e7efda"/>
+    <path d="M-49 28C-22 14 20 21 51 28" fill="none" stroke="#77935d" stroke-width="4" stroke-linecap="round"/>
+    <g stroke="#385e42" stroke-width="2.5" fill="#9eb960">
+      <ellipse cx="-41" cy="7" rx="15" ry="13" transform="rotate(-23 -41 7)"/>
+      <ellipse cx="-26" cy="1" rx="17" ry="15" transform="rotate(-24 -26 1)"/>
+      <ellipse cx="-8" cy="-5" rx="18" ry="17"/>
+      <ellipse cx="11" cy="-4" rx="18" ry="16"/>
+      <ellipse cx="28" cy="1" rx="16" ry="16" transform="rotate(16 28 1)"/>
+      <ellipse cx="43" cy="-7" rx="18" ry="19" fill="#adc46f"/>
+    </g>
+    <path d="M43-25q-4-10-11-14m16 14q1-9 9-12m-79 51-2 7m22-11-1 9m21-8 1 8" fill="none" stroke="#385e42" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="50" cy="-8" r="2" fill="#294733"/>
+  </g>
+  <g transform="translate(526 409)">
+    <circle r="73" fill="#e6edcd"/>
+    <path d="M-55-43q47 13 110-8" fill="none" stroke="#576d42" stroke-width="5" stroke-linecap="round"/>
+    <path d="M5-40v13" stroke="#365e48" stroke-width="4" stroke-linecap="round"/>
+    <path d="M5-29C23-23 34-7 28 12 21 31 10 38-3 47-7 23-26 14-25-7-24-18-8-28 5-29Z" fill="#8ea953" stroke="#365e48" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M-25-3q22 8 52-4m-49 18q23 8 45-3m-38 16q16 3 28-3" fill="none" stroke="#486e43" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(194 409)">
+    <circle r="73" fill="#f8e6c3"/>
+    <g id="left-wing" stroke="#493f35" stroke-width="3" stroke-linejoin="round">
+      <path d="M-2 12C-21 10-48 9-58-19-71-60-47-54-23-34-9-22-3-6-2 12Z" fill="#e5944f"/>
+      <path d="M-2 4C-14-1-42 5-45 27-48 40-35 47-20 39-10 34-5 20-2 4Z" fill="#f3b568"/>
+      <path d="M-8 3C-26-11-42-22-56-37m33 21-6-20m1 20-18 3m38 25c-14 3-25 13-30 23" fill="none" stroke-width="2" stroke-linecap="round"/>
+      <path d="M-51-38l5 4m-11 2 4 5m18 57-4 4" stroke="#ffe8b9" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <use href="#left-wing" transform="scale(-1 1)"/>
+    <path d="M0-12c-6 0-6 31 0 44 6-13 6-44 0-44Z" fill="#493f35"/>
+    <path d="M-1-12q-3-13-15-18m17 18q3-13 15-18" fill="none" stroke="#493f35" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <g fill="#284839" font-family="system-ui,sans-serif" font-size="25" font-weight="700" text-anchor="middle">
+    <text x="194" y="237">Egg</text>
+    <text x="526" y="237">Caterpillar</text>
+    <text x="526" y="512">Chrysalis</text>
+    <text x="194" y="512">Adult butterfly</text>
+  </g>
+</svg>

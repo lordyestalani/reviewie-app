@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "reviewie-demo",
+  "main": "src/demo.ts",
+  "compatibility_date": "2026-11-26",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false,
+    "logs": { "enabled": false, "invocation_logs": false, "persist": false },
+    "traces": { "enabled": false, "persist": false },
+    "issues": { "enabled": false }
+  },
+  "logpush": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  "ai": { "binding": "AI" },
+  "vars": { "QUIZ_GENERATION": "true" },
+  "durable_objects": {
+    "bindings": [{ "name": "QUOTA", "class_name": "DemoQuota" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DemoQuota"] }]
+}

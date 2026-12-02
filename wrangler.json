@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "reviewie-local",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-26",
+  "workers_dev": false,
+  "preview_urls": false,
+  "env": {
+    "live": {
+      "ai": { "binding": "AI", "remote": true },
+      "vars": { "QUIZ_GENERATION": "true" }
+    }
+  }
+}

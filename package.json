@@ -1,0 +1,30 @@
+{
+  "name": "reviewie",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.web.json",
+    "dev:web": "vite --strictPort",
+    "build": "vite build",
+    "build:demo": "vite build --base ./",
+    "test:browser": "playwright test",
+    "dev:offline": "wrangler dev --local --ip 127.0.0.1",
+    "dev": "wrangler dev --env live --ip 127.0.0.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "svelte-check": "4.7.8",
+    "typescript": "6.0.3",
+    "vite": "8.4.0",
+    "wrangler": "4.168.0"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438",
+    "svelte": "5.59.2"
+  }
+}

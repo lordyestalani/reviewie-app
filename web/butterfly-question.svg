@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="276" viewBox="0 0 520 276">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" markerWidth="6" markerHeight="6" refX="9" refY="5" orient="auto">
+      <path d="M1 1l8 4-8 4" fill="none" stroke="#37634c" stroke-width="1.5"/>
+    </marker>
+  </defs>
+  <rect width="520" height="276" rx="20" fill="#f7f6eb"/>
+  <g fill="none" stroke="#37634c" stroke-width="3" marker-end="url(#arrow)">
+    <path d="M186 65h144"/><path d="M400 107v61"/>
+    <path d="M334 211H190"/><path d="M120 169v-61"/>
+  </g>
+  <g fill="#e7efda" stroke="#37634c" stroke-width="2">
+    <ellipse cx="120" cy="65" rx="58" ry="34"/>
+    <ellipse cx="400" cy="65" rx="62" ry="34"/>
+    <ellipse cx="400" cy="211" rx="62" ry="34"/>
+    <ellipse cx="120" cy="211" rx="58" ry="34" fill="none" stroke-dasharray="6 5"/>
+  </g>
+  <g fill="#284839" font-family="system-ui,sans-serif" font-size="19" font-weight="650" text-anchor="middle">
+    <text x="120" y="72">Egg</text><text x="400" y="72">Caterpillar</text>
+    <text x="400" y="218">Chrysalis</text><text x="120" y="218">?</text>
+  </g>
+</svg>
