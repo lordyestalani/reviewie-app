@@ -712,10 +712,11 @@ test('renames a saved PDF from the study view and library while keeping progress
   await button(page, 'Practice all').click();
   await rateSelf(page, 'Got it');
   await expect.poll(async () => (await persisted(page))[0]?.history.length).toBe(1);
-  const [original] = await persisted(page);
   const question = fixtureCard(9).question;
   await enterRecall(page);
   await page.getByLabel('Answer', { exact: true }).fill('An unfinished answer');
+  await expect.poll(async () => (await persisted(page))[0]?.recallDraft?.answer).toBe('An unfinished answer');
+  const [original] = await persisted(page);
 
   await button(page, 'Rename Original title').click();
   const dialog = page.getByRole('dialog', { name: 'Rename reviewer' });
@@ -870,7 +871,9 @@ test('explains shared allowance readiness and preserves the saved text page when
 });
 
 test('shows the hosted allowance pause and restores AI controls when health becomes ready', async ({ page }) => {
-  const { calls, setAvailable } = await mockWorker(page);
+  const { calls } = await mockWorker(page, {
+    feedback: () => ({ status: 503, body: { error: 'allowance_insufficient' } }),
+  });
   let aiStatus = 'paused';
   await page.route('**/api/health', route => route.fulfill({ json: { aiConfigured: true, aiStatus } }));
   await page.goto('/');
@@ -888,9 +891,9 @@ test('shows the hosted allowance pause and restores AI controls when health beco
   await button(page, 'Practice all').click();
   await enterRecall(page);
   await page.getByLabel('Answer', { exact: true }).fill('The specimen number is 108.');
-  setAvailable(false);
   await button(page, 'Get feedback').click();
-  await expect(page.getByRole('alert')).toContainText('free allowance');
+  await expect(page.getByRole('alert')).toContainText('remaining demo AI allowance');
+  await expect(page.getByRole('alert')).toContainText('daily reset');
   await expect(button(page, 'Refresh AI connection')).toHaveText('AI connected');
   await expect(button(page, 'Get feedback')).toBeEnabled();
 });
