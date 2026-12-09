@@ -12,7 +12,7 @@
   import SourcePanel from './SourcePanel.svelte';
   import { deleteReviewer, listReviewers, putReviewer, readPdfFile, readReviewer, ReviewerConflictError } from './storage';
   import {
-    addInferenceMetrics, baseCardEdited, cardsForChoiceGeneration, choiceAttempts, currentCard, currentChoice, editCard, editChoice, excludeCard, generationContext, makeReviewer, markUnderstood, mergeLocalPage, mergePageResults,
+    addInferenceMetrics, baseCardEdited, cardsForChoiceGeneration, choiceAttempts, currentCard, currentChoice, editCard, editChoice, excludeCard, restoreCard, generationContext, makeReviewer, markUnderstood, mergeLocalPage, mergePageResults,
     rateCard, recallRevision, renameReviewer, saveSimplification, startRound, type InferenceMetrics, type Reviewer, type StudyCard,
   } from './study';
 
@@ -64,6 +64,7 @@
   let generation = $state.raw(new Map<string, AbortController>());
   let choiceGeneration = $state.raw(new Map<string, AbortController>());
   let processingPage = $state.raw(new Map<string, string>());
+  let lastExclusion = $state.raw<{ reviewerId: string; cardId: string } | null>(null);
   let pendingAnswer = $state.raw<AbortController | null>(null);
   let pendingRewrite = $state.raw<AbortController | null>(null);
   let rewriteNotice = $state('');
@@ -79,6 +80,7 @@
   let busy = $derived(Boolean(reviewer && generation.has(reviewer.id)));
   let failed = $derived(reviewer?.selection.filter(page => reviewer?.pageStates[page]?.status === 'failed') ?? []);
   let pending = $derived(reviewer?.selection.filter(page => reviewer?.pageStates[page]?.status === 'pending') ?? []);
+  let excludedCards = $derived(reviewer?.cards.filter(item => item.excluded) ?? []);
   let localUnfinished = $derived(reviewer?.localPages ? reviewer.selection.filter(page =>
     !reviewer?.localPages?.[page] || reviewer.localPages[page].failed) : []);
   let eligible = $derived(reviewer?.cards.filter(item => !item.excluded).length ?? 0);
@@ -631,7 +633,17 @@
   }
 
   function exclude() {
-    if (reviewer && edit && change(reviewer.id, item => excludeCard(item, edit!.id))) resetCard();
+    if (!reviewer || !edit) return;
+    const reviewerId = reviewer.id;
+    const cardId = edit.id;
+    if (!change(reviewerId, item => excludeCard(item, cardId))) return;
+    lastExclusion = { reviewerId, cardId };
+    resetCard();
+  }
+
+  function restore(cardId: string) {
+    if (!reviewer || saveConflicts.has(reviewer.id)) return;
+    if (change(reviewer.id, item => restoreCard(item, cardId)) && lastExclusion?.cardId === cardId) lastExclusion = null;
   }
 
   function overrideRating() {
@@ -843,6 +855,28 @@
         {:else if reviewer.quiz && !saveErrors.has(reviewer.id) && persisted.has(reviewer.id)}Quiz progress saved.
         {/if}
       </p>
+    {/if}
+
+    {#if lastExclusion?.reviewerId === reviewer.id && excludedCards.some(item => item.id === lastExclusion?.cardId)}
+      <div class="notice" role="status">
+        Card excluded from practice.
+        <button class="button secondary compact" type="button" disabled={saveConflicts.has(reviewer.id)}
+          onclick={() => lastExclusion && restore(lastExclusion.cardId)}>Undo exclusion</button>
+      </div>
+    {/if}
+    {#if excludedCards.length}
+      <details class="surface round-summary source-transcript">
+        <summary>Excluded cards ({excludedCards.length})</summary>
+        <ul class="reviewer-list">
+          {#each excludedCards as excluded (excluded.id)}
+            <li class="reviewer-row">
+              <p>{excluded.question} <span class="small muted">· Page {excluded.page}</span></p>
+              <button class="button secondary compact" type="button" disabled={saveConflicts.has(reviewer.id)}
+                aria-label={'Restore ' + excluded.question} onclick={() => restore(excluded.id)}>Restore</button>
+            </li>
+          {/each}
+        </ul>
+      </details>
     {/if}
 
     {#if reviewer.localPages}

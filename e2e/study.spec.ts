@@ -965,3 +965,57 @@ test('saved corrected recall ratings stay fresh in quick review and smart practi
   await expect(page.getByTestId('quiz-stem')).toHaveText(difficult.choice!.stem);
   expect((await persisted(page))[0].quiz?.items.map(item => item.cardId)).toEqual(quizOrder);
 });
+
+
+test('undoes and restores the last excluded card without letting a stale tab overwrite it', async ({ page, context }) => {
+  await mockWorker(page);
+  await page.goto('/');
+  await createReviewer(page, 'Restore handout', 8, 8);
+  await button(page, 'Practice all').click();
+  await rateSelf(page, 'Got it');
+  await expect(complete(page)).toBeVisible();
+  await button(page, 'Practice all').click();
+  await button(page, 'Open source').click();
+  await button(page, 'Edit card').click();
+  await page.getByLabel('Question', { exact: true }).fill('Corrected saved question');
+  await button(page, 'Save changes').click();
+  await expect(title(page, 'Corrected saved question')).toBeVisible();
+
+  async function excludeCurrent() {
+    const open = button(page, 'Open source');
+    if (await open.isVisible()) await open.click();
+    await button(page, 'Edit card').click();
+    await button(page, 'Exclude card').click();
+    await expect(page.getByText('Excluded cards (1)', { exact: true })).toBeVisible();
+  }
+  await excludeCurrent();
+  await button(page, 'Undo exclusion').click();
+  await expect(button(page, 'Practice all')).toBeVisible();
+  expect((await persisted(page))[0].round?.queue).toEqual([]);
+  await button(page, 'Practice all').click();
+  await excludeCurrent();
+  await expect.poll(async () => (await persisted(page))[0]?.cards[0]?.excluded).toBe(true);
+  await page.reload();
+  await expect(title(page, 'Restore handout')).toBeVisible();
+  await page.getByText('Excluded cards (1)', { exact: true }).click();
+
+  const stale = await context.newPage();
+  await mockWorker(stale);
+  await stale.goto('/');
+  await expect(title(stale, 'Restore handout')).toBeVisible();
+  await stale.getByText('Excluded cards (1)', { exact: true }).click();
+
+  await button(page, 'Restore Corrected saved question').click();
+  await expect.poll(async () => (await persisted(page))[0]?.cards[0]?.excluded).toBe(false);
+  await button(stale, 'Restore Corrected saved question').click();
+  await expect(button(stale, 'Load saved version')).toBeVisible();
+  await button(stale, 'Load saved version').click();
+  await expect(stale.getByText('Excluded cards (1)', { exact: true })).toHaveCount(0);
+  const saved = (await persisted(page))[0];
+  expect(saved.history.map(attempt => attempt.rating)).toEqual(['understood']);
+  expect(saved.round?.queue).toEqual([]);
+  await button(page, 'Practice all').click();
+  await expect(title(page, 'Corrected saved question')).toBeVisible();
+  await button(page, 'Open source').click();
+  await expect(title(page, 'Source page 8')).toBeVisible();
+});

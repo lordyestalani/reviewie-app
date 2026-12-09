@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sampleCards } from '../web/sample.ts';
-import { editCard, editChoice, excludeCard, makeReviewer, startRound } from '../web/study.ts';
+import { editCard, editChoice, excludeCard, makeReviewer, restoreCard, startRound } from '../web/study.ts';
 import {
   checkPractice, emptyQuizReason, moveQuiz, quizPool, quizScore, retryableItems, selectOption, startQuiz, submitExam,
 } from '../web/quiz.ts';
@@ -133,4 +133,19 @@ test('smart practice ignores obsolete recall ratings and retains choice-only fam
   const quiz = startQuiz(changed, 'practice', 4, { random: keepOrder }).quiz!;
   assert.deepEqual(quiz.items.map(item => item.cardId), [difficult.id, missed.id, stayedFamiliar.id, familiar.id]);
   assert.ok(!quiz.items.some(item => item.cardId === later.id));
+});
+
+test('restoring an excluded card preserves its material and affects only future draws', () => {
+  const reviewer = startRound(build(2), 'all');
+  const [card, other] = reviewer.cards;
+  reviewer.history = [{ cardId: card.id, at: 1, rating: 'missed', recallRevision: 0 }];
+  const excluded = excludeCard(reviewer, card.id);
+  assert.deepEqual(quizPool(excluded).map(({ card }) => card.id), [other.id]);
+  const restored = restoreCard(excluded, card.id);
+  assert.deepEqual(restored.cards[0], card);
+  assert.deepEqual(restored.history, reviewer.history);
+  assert.equal(restored.round, excluded.round);
+  assert.deepEqual(restored.round?.queue, [other.id]);
+  assert.equal(restoreCard(restored, card.id), restored);
+  assert.deepEqual(quizPool(restored).map(({ card }) => card.id), [card.id, other.id]);
 });

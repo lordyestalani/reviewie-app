@@ -363,6 +363,14 @@ export function excludeCard(reviewer: Reviewer, cardId: string): Reviewer {
   };
 }
 
+export function restoreCard(reviewer: Reviewer, cardId: string): Reviewer {
+  if (!reviewer.cards.some(card => card.id === cardId && card.excluded)) return reviewer;
+  return {
+    ...reviewer, updatedAt: Date.now(),
+    cards: reviewer.cards.map(card => card.id === cardId ? { ...card, excluded: false } : card),
+  };
+}
+
 export function markUnderstood(reviewer: Reviewer, cardId: string, at = Date.now()): Reviewer {
   const card = reviewer.cards.find(candidate => candidate.id === cardId && !candidate.excluded);
   if (!card) return reviewer;
