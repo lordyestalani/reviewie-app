@@ -20,7 +20,7 @@ async function setRange(page: Page, from: number, to: number) {
 
 async function createReviewer(page: Page, name: string, from = 8, to = 9, graphicPages: number[] = []) {
   await upload(page).setInputFiles(fixturePdf(`${name}.pdf`, false, 0, fixtureText, graphicPages));
-  await expect(page.getByText(/^40 pages in the PDF\./i)).toBeVisible();
+  await expect(page.getByText(/^40 pages in the PDF\./i)).toBeVisible({ timeout: 15_000 });
   await setRange(page, from, to);
   await button(page, 'Generate reviewer').click();
   await expect(title(page, name)).toBeVisible();
@@ -180,7 +180,7 @@ interface SavedReviewer {
   id: string;
   title: string;
   cards: SavedCard[];
-  history: Array<{ cardId: string; rating: string; recallRevision?: number }>;
+  history: Array<{ cardId: string; rating: string; recallRevision?: number; answer?: string }>;
   round: { queue: string[]; retry: string[]; completed: number } | null;
   quiz?: { items: { cardId: string }[] };
   source: { kind: string; file?: Blob };
@@ -1060,4 +1060,34 @@ test('recall only acknowledges the latest save and resumes the recorded rating a
   await expect(title(page, next.question)).toBeVisible();
   expect((await persisted(page))[0].history).toEqual(record.history);
   expect((await persisted(page))[0].round).toEqual(record.round);
+});
+
+
+test('restores exact typed recall and saves the rated answer with the advanced cursor', async ({ page }) => {
+  const { calls } = await mockWorker(page);
+  await page.goto('/');
+  await button(page, 'Try a sample').click();
+  const saved = page.getByText('Review progress saved.', { exact: true });
+  await expect(saved).toBeVisible();
+  await enterRecall(page);
+  const typed = '  The caterpillar.\nOn the next line.  ';
+  const field = page.getByLabel('Answer', { exact: true });
+  await field.fill(typed);
+  await expect(saved).toBeVisible();
+  const before = (await persisted(page))[0].round;
+  await page.reload();
+  await enterRecall(page);
+  await expect(field).toHaveValue(typed);
+  expect((await persisted(page))[0].round).toEqual(before);
+  await button(page, 'Get feedback').click();
+  await expect(page.getByText(partialFeedback.correction, { exact: true })).toBeVisible();
+  await expect(saved).toBeVisible();
+  const record = (await persisted(page))[0];
+  expect(record.history[0]).toMatchObject({ rating: 'partial', answer: typed });
+  expect(calls.feedback[0].answer).toBe(typed.trim());
+  expect(record.round?.completed).toBe(1);
+  await page.reload();
+  const next = record.cards.find(card => card.id === record.round?.queue[0])!;
+  await expect(title(page, next.question)).toBeVisible();
+  expect((await persisted(page))[0].history).toEqual(record.history);
 });

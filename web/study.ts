@@ -26,7 +26,7 @@ export type StudyCard = Card & {
   provenance?: 'local-template' | 'ai';
   simplifiedExplanation?: string;
 };
-export type Attempt = { cardId: string; rating: Rating; at: number; recallRevision?: number };
+export type Attempt = { cardId: string; rating: Rating; at: number; recallRevision?: number; answer?: string };
 type ChoiceAttempt = { revision: number; stage: 'automatic' | 'manual' | 'no-context' };
 export type Round = { queue: string[]; retry: string[]; total: number; completed: number };
 export type Reviewer = {
@@ -37,6 +37,7 @@ export type Reviewer = {
   pageStates: Record<number, PageState>;
   cards: StudyCard[];
   history: Attempt[];
+  recallDraft?: { cardId: string; recallRevision: number; answer: string };
   round: Round | null;
   quiz?: Quiz;
   quizSignals?: Record<string, QuizSignal>;
@@ -297,7 +298,21 @@ export function currentCard(reviewer: Reviewer): StudyCard | undefined {
   return reviewer.cards.find(card => card.id === next && !card.excluded);
 }
 
-export function rateCard(reviewer: Reviewer, cardId: string, submittedRevision: number, rating: Rating, at = Date.now()): Reviewer {
+export function currentRecallDraft(reviewer: Reviewer) {
+  const card = currentCard(reviewer);
+  const draft = reviewer.recallDraft;
+  return card && draft?.cardId === card.id && draft.recallRevision === recallRevision(card) ? draft.answer : '';
+}
+
+export function saveRecallDraft(reviewer: Reviewer, answer: string): Reviewer {
+  const card = currentCard(reviewer);
+  if (!card || answer.length > limits.answer || currentRecallDraft(reviewer) === answer) return reviewer;
+  return { ...reviewer, updatedAt: Date.now(),
+    recallDraft: answer ? { cardId: card.id, recallRevision: recallRevision(card), answer } : undefined };
+}
+
+export function rateCard(reviewer: Reviewer, cardId: string, submittedRevision: number, rating: Rating, at = Date.now(),
+  answer = currentRecallDraft(reviewer)): Reviewer {
   const { round } = reviewer;
   const card = currentCard(reviewer);
   if (!round || card?.id !== cardId || recallRevision(card) !== submittedRevision) return reviewer;
@@ -313,7 +328,9 @@ export function rateCard(reviewer: Reviewer, cardId: string, submittedRevision: 
 
   return {
     ...reviewer,
-    history: [...reviewer.history, { cardId, rating, at, recallRevision: submittedRevision }],
+    recallDraft: undefined,
+    history: [...reviewer.history, { cardId, rating, at, recallRevision: submittedRevision,
+      ...(answer ? { answer: answer.slice(0, limits.answer) } : {}) }],
     round: {
       queue, retry, total: round.total + Number(repeatNow), completed: round.completed + 1,
     },
@@ -339,6 +356,7 @@ export function editCard(reviewer: Reviewer, cardId: string, edits: CardEdits): 
   }
   return {
     ...reviewer, round, updatedAt: Date.now(),
+    recallDraft: reviewer.recallDraft?.cardId === cardId ? undefined : reviewer.recallDraft,
     cards: reviewer.cards.map(candidate => candidate.id === cardId
       ? { ...candidate, ...updated, revision: candidate.revision + 1, recallRevision: undefined,
         choice: undefined, choiceRevision: undefined, choiceAuthored: undefined, choiceSource: undefined,
@@ -359,6 +377,7 @@ export function excludeCard(reviewer: Reviewer, cardId: string): Reviewer {
   if (!reviewer.cards.some(card => card.id === cardId && !card.excluded)) return reviewer;
   return {
     ...reviewer, updatedAt: Date.now(), round: removeFromRound(reviewer.round, cardId),
+    recallDraft: reviewer.recallDraft?.cardId === cardId ? undefined : reviewer.recallDraft,
     cards: reviewer.cards.map(card => card.id === cardId ? { ...card, excluded: true } : card),
   };
 }

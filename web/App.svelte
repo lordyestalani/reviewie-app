@@ -13,7 +13,7 @@
   import { deleteReviewer, listReviewers, putReviewer, readPdfFile, readReviewer, ReviewerConflictError } from './storage';
   import {
     addInferenceMetrics, baseCardEdited, cardsForChoiceGeneration, choiceAttempts, currentCard, currentChoice, editCard, editChoice, excludeCard, restoreCard, generationContext, makeReviewer, markUnderstood, mergeLocalPage, mergePageResults,
-    rateCard, recallRevision, renameReviewer, saveSimplification, startRound, type InferenceMetrics, type Reviewer, type StudyCard,
+    rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, saveSimplification, startRound, type InferenceMetrics, type Reviewer, type StudyCard,
   } from './study';
 
   type Rating = Feedback['rating'];
@@ -32,7 +32,7 @@
   let card = $derived(feedback ? reviewer?.cards.find(item => item.id === feedback?.card.id) : nextCard);
   let phase = $state<'learn' | 'recall' | 'self'>('learn');
   let showSource = $state(false);
-  let answer = $state('');
+  let answer = $derived(reviewer ? currentRecallDraft(reviewer) : '');
   let answerError = $state('');
   let edit = $state<{ id: string; question: string; explanation: string; ideas: string } | null>(null);
   let editError = $state('');
@@ -189,7 +189,6 @@
     phase = 'learn';
     feedback = null;
     showSource = false;
-    answer = '';
     answerError = '';
     edit = null;
     editError = '';
@@ -587,13 +586,14 @@
     if (!reviewer || !nextCard || pendingAnswer || !answer.trim()) return;
     const id = reviewer.id;
     const submitted = nextCard;
+    const submittedAnswer = answer;
     const controller = new AbortController();
     pendingAnswer = controller;
     answerError = '';
     try {
-      const result = await getFeedback(submitted, answer.trim(), baseCardEdited(submitted), controller.signal);
+      const result = await getFeedback(submitted, submittedAnswer.trim(), baseCardEdited(submitted), controller.signal);
       if (controller.signal.aborted || activeId !== id || pendingAnswer !== controller) return;
-      if (change(id, item => rateCard(item, submitted.id, recallRevision(submitted), result.rating))) {
+      if (change(id, item => rateCard(item, submitted.id, recallRevision(submitted), result.rating, undefined, submittedAnswer))) {
         feedback = { card: submitted, result };
         void refreshAi(controller.signal);
       }
@@ -1021,11 +1021,11 @@
             </div>
           {:else}
             <form onsubmit={submitAnswer}>
-              <label class="field">Answer <textarea bind:value={answer} rows="4" maxlength={limits.answer} placeholder="Explain it in your own words…"></textarea></label>
+              <label class="field">Answer <textarea value={answer} oninput={event => reviewer && change(reviewer.id, item => saveRecallDraft(item, event.currentTarget.value))} readonly={Boolean(pendingAnswer)} rows="4" maxlength={limits.answer} placeholder="Explain it in your own words…"></textarea></label>
               {#if answerError}<p class="notice error" role="alert">{answerError}</p>{/if}
               {#if ai === 'paused'}<p class="muted small">The demo’s AI allowance is paused. You can use Self-review.</p>
               {:else if ai === 'unavailable'}<p class="muted small">AI feedback is unavailable. Self-review works offline.</p>{/if}
-              <p class="muted small">Get feedback sends this answer and the card’s rubric and evidence to Cloudflare.</p>
+              <p class="muted small">Typed answers are saved in this browser. Get feedback sends this answer and the card’s rubric and evidence to Cloudflare.</p>
               <div class="actions">
                 <button class="button primary" type="submit" disabled={Boolean(pendingAnswer) || !answer.trim() || ai === 'paused' || ai === 'unavailable'}>Get feedback</button>
                 <button class="button secondary" type="button" onclick={selfReview}>Self-review</button>
