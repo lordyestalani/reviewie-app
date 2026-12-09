@@ -1019,3 +1019,45 @@ test('undoes and restores the last excluded card without letting a stale tab ove
   await button(page, 'Open source').click();
   await expect(title(page, 'Source page 8')).toBeVisible();
 });
+
+
+test('recall only acknowledges the latest save and resumes the recorded rating and position', async ({ page }) => {
+  await mockWorker(page, { available: false });
+  await page.goto('/');
+  await button(page, 'Try a sample').click();
+  const saved = page.getByText('Review progress saved.', { exact: true });
+  const pending = page.getByText('Saving to this device…', { exact: true });
+  await expect(saved).toBeVisible();
+  await enterRecall(page);
+  await button(page, 'Self-review').click();
+  await page.evaluate(() => {
+    const open = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (...args) => {
+      const request = open(...args);
+      const success = Object.getOwnPropertyDescriptor(IDBRequest.prototype, 'onsuccess')!.set!;
+      Object.defineProperty(request, 'onsuccess', {
+        set(handler: (event: Event) => void) {
+          success.call(request, (event: Event) => setTimeout(() => handler.call(request, event), 500));
+        },
+      });
+      return request;
+    };
+  });
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll('button')];
+    buttons.find(button => button.textContent?.trim() === 'Almost')!.click();
+    buttons.find(button => button.textContent?.trim() === 'Reviewers')!.click();
+  });
+  await expect(page.getByText(/Saving to this device/, { exact: false })).toBeVisible();
+  await openSaved(page, sampleTitle);
+  await expect(pending).toBeVisible();
+  await expect(saved).toHaveCount(0);
+  await expect(saved).toBeVisible();
+  const record = (await persisted(page))[0];
+  expect(record.history.map(attempt => attempt.rating)).toEqual(['partial']);
+  const next = record.cards.find(card => card.id === record.round?.queue[0])!;
+  await page.reload();
+  await expect(title(page, next.question)).toBeVisible();
+  expect((await persisted(page))[0].history).toEqual(record.history);
+  expect((await persisted(page))[0].round).toEqual(record.round);
+});

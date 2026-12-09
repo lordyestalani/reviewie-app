@@ -809,7 +809,7 @@
             <li class="surface reviewer-row">
               <button class="reviewer-link" type="button" onclick={() => navigate(saved.id)}>
                 <span class="sheet-icon" aria-hidden="true">{saved.source.kind === 'sample' ? '↗' : '▤'}</span>
-                <span><strong>{saved.title}</strong><span class="muted small">{saved.cards.filter(item => !item.excluded).length} cards{saved.round?.queue.length ? ' · Round in progress' : ''}{saveConflicts.has(saved.id) ? ' · Changed in another tab' : saveErrors.has(saved.id) ? ' · Changes unsaved' : ''}</span></span>
+                <span><strong>{saved.title}</strong><span class="muted small">{saved.cards.filter(item => !item.excluded).length} cards{saved.round?.queue.length ? ' · Round in progress' : ''}{writing.has(saved.id) ? ' · Saving to this device' : saveConflicts.has(saved.id) ? ' · Changed in another tab' : saveErrors.has(saved.id) ? ' · Changes unsaved' : ''}</span></span>
               </button>
               <div class="actions reviewer-actions">
                 <button class="button quiet compact" aria-label={`Rename ${saved.title}`} type="button" onclick={() => openRename(saved)}>Rename</button>
@@ -835,7 +835,9 @@
       </div>
     </div>
 
-    {#if saveConflicts.has(reviewer.id)}
+    {#if writing.has(reviewer.id)}
+      <p class="small muted save-status" role="status">Saving to this device…</p>
+    {:else if saveConflicts.has(reviewer.id)}
       <div class="notice error" role="alert">
         This reviewer changed in another tab. Changes from this tab are only available here. Loading the saved version discards those changes.
         {#if reloadErrors.has(reviewer.id)} The saved version could not be loaded. Try again. {/if}
@@ -846,13 +848,10 @@
         {persisted.has(reviewer.id) ? 'Earlier progress was saved. Your latest changes are only available in this open session.' : 'This reviewer could not be saved. It is still available in this open session.'}
         <button class="button quiet compact" type="button" onclick={() => reviewer && save(reviewer)}>Retry saving</button>
       </div>
-    {:else if !quizView && writing.has(reviewer.id)}
-      <p class="small muted" class:visually-hidden={Boolean(card)} role="status">Saving to this device…</p>
-    {/if}
-    {#if quizView}
-      <p class="small muted quiz-save-status" role="status">
-        {#if writing.has(reviewer.id)}Saving to this device…
-        {:else if reviewer.quiz && !saveErrors.has(reviewer.id) && persisted.has(reviewer.id)}Quiz progress saved.
+    {:else}
+      <p class="small muted save-status" role="status">
+        {#if persisted.has(reviewer.id) && (!quizView || reviewer.quiz)}
+          {quizView ? 'Quiz progress saved.' : 'Review progress saved.'}
         {/if}
       </p>
     {/if}

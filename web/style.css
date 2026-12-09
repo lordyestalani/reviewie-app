@@ -136,7 +136,7 @@ dialog::backdrop { background: rgb(21 44 37 / .42); }
 dialog p { margin-block: 12px; }
 
 .quiz-toolbar, .quiz-section { margin-bottom: 16px; }
-.quiz-save-status { line-height: 1.5rem; min-block-size: 1.5rem; margin-bottom: 8px; }
+.save-status { line-height: 1.5rem; min-block-size: 1.5rem; margin-bottom: 8px; }
 .quiz-section { padding: clamp(18px, 4vw, 30px); }
 .quiz-section > * + * { margin-top: 12px; }
 .quiz-result-group .actions { margin-top: 6px; }
