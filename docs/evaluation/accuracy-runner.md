@@ -23,3 +23,9 @@ Use `--live-port` only for an authorized local Worker, with `--max-posts` and th
 Identify each target by document, physical page and stable objective ID. Record required facts, qualifiers, acceptable paraphrases, partial or incorrect responses and cases that should be skipped. Score every eligible objective once against the actual source. Use the submitted excerpt, proposals, verification output when available, and saved cards to identify the earliest observable loss. Use unknown for a missing stage.
 
 Record full, partial and missing objective counts by document and trial. Track accepted choices with no defensible key or multiple defensible keys separately. Score English and equivalent Filipino or Taglish feedback independently with a 3×3 matrix of expected versus returned rating and explicit unscorable counts. Report reviewer counts and agreement only when measured. Use the same prewritten key for paired modes and keep it out of requests.
+
+For each matched trial, record adjudications in an ignored JSON object keyed by objective ID. Each value can include `outcome`, `loss` and a `feedback` map from zero-based probe index to the observed rating. Record `null` for a probe without a usable result. The scorer preserves unjudged objectives in the denominator, produces per-document and pooled rating matrices by language, and omits source text and answers from its output.
+
+~~~sh
+node evaluation/score.ts --keys .local/phase2/development-key.json --reviews .local/phase2/adjudication.json
+~~~
