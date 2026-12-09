@@ -266,3 +266,17 @@ test('recall overrides keep old attempts and stamp only a current rubric', () =>
   ]);
   assert.deepEqual(final.history.slice(0, 2), legacy.history);
 });
+
+test('a corrected missed or familiar card is unseen and loses obsolete retry membership', () => {
+  const original = makeReviewer('Changed rubrics', sample, [1], Array.from({ length: 5 }, (_, i) => makeCard(i + 1)));
+  const [missed, familiar, difficult, firstFamiliar, secondFamiliar] = original.cards;
+  original.history = original.cards.map(({ id: cardId }, i) => ({ cardId, at: i + 1, recallRevision: 0,
+    rating: i === 0 || i === 2 ? 'missed' : 'understood' }));
+  const editing = { ...original, round: { queue: [difficult.id, missed.id, familiar.id, missed.id], retry: [missed.id, difficult.id], completed: 2, total: 6 } };
+  const changed = editCard(editCard(editing, missed.id, { ...missed, question: 'Revised missed question' }),
+    familiar.id, { ...familiar, question: 'Revised familiar question' });
+  assert.deepEqual(changed.round, { queue: [difficult.id, missed.id, familiar.id], retry: [difficult.id], completed: 2, total: 5 });
+  assert.deepEqual(changed.history, original.history);
+  const fresh = startRound({ ...changed, round: null }, 'quick', () => 0.5);
+  assert.deepEqual(fresh.round?.queue, [difficult.id, missed.id, familiar.id, firstFamiliar.id, secondFamiliar.id]);
+});

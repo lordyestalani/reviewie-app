@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sampleCards } from '../web/sample.ts';
-import { editCard, excludeCard, makeReviewer, startRound } from '../web/study.ts';
+import { editCard, editChoice, excludeCard, makeReviewer, startRound } from '../web/study.ts';
 import {
   checkPractice, emptyQuizReason, moveQuiz, quizPool, quizScore, retryableItems, selectOption, startQuiz, submitExam,
 } from '../web/quiz.ts';
@@ -116,4 +116,21 @@ test('exam grades blanks only at submission, freezes the score, and retries elig
   assert.deepEqual(retry.quiz?.items.map(item => item.cardId), [third.cardId]);
   assert.deepEqual(quizScore(submitted.quiz!), { correct: 1, total: 3 });
   assert.equal(selectOption(retry, id, third.cardId, third.correctId), retry);
+});
+
+test('smart practice ignores obsolete recall ratings and retains choice-only familiarity', () => {
+  const reviewer = build();
+  const [missed, familiar, difficult, stayedFamiliar, later] = reviewer.cards;
+  reviewer.history = reviewer.cards.map(({ id: cardId }, i) => ({ cardId, at: i + 1, recallRevision: 0,
+    rating: i === 0 || i === 2 ? 'missed' : 'understood' }));
+  let changed = reviewer;
+  for (const card of [missed, familiar]) {
+    changed = editCard(changed, card.id, { ...card, question: 'Revised: ' + card.question });
+    changed = editChoice(changed, card.id, card.revision + 1, card.choice);
+  }
+  changed = editChoice(changed, stayedFamiliar.id, stayedFamiliar.revision,
+    { ...stayedFamiliar.choice!, stem: 'Choice-only change' });
+  const quiz = startQuiz(changed, 'practice', 4, { random: keepOrder }).quiz!;
+  assert.deepEqual(quiz.items.map(item => item.cardId), [difficult.id, missed.id, stayedFamiliar.id, familiar.id]);
+  assert.ok(!quiz.items.some(item => item.cardId === later.id));
 });

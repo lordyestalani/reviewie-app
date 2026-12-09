@@ -1,5 +1,5 @@
 import type { Card, Choice } from '../src/contracts.ts';
-import { baseCardEdited, currentChoice, type Reviewer, type StudyCard } from './study.ts';
+import { baseCardEdited, currentChoice, latestRecallAttempts, type Reviewer, type StudyCard } from './study.ts';
 
 export type QuizMode = 'practice' | 'exam';
 export type QuizItem = Choice & Pick<Card, 'page' | 'explanation' | 'evidence'> & {
@@ -76,15 +76,13 @@ function shuffle<T>(values: T[], random: () => number): T[] {
 }
 
 function practiceDraw(reviewer: Reviewer, pool: Eligible[], count: number, random: () => number) {
-  const latest = new Map<string, { at: number; correct: boolean }>();
-  for (const { cardId, at, rating } of reviewer.history) {
-    if (at >= (latest.get(cardId)?.at ?? -Infinity)) latest.set(cardId, { at, correct: rating === 'understood' });
-  }
+  const latest = latestRecallAttempts(pool.map(({ card }) => card), reviewer.history);
   const groups: Record<'difficult' | 'unseen' | 'familiar', { entry: Eligible; at: number }[]> = {
     difficult: [], unseen: [], familiar: [],
   };
   for (const entry of shuffle(pool, random)) {
-    const recall = latest.get(entry.card.id);
+    const attempt = latest.get(entry.card.id);
+    const recall = attempt && { at: attempt.at, correct: attempt.rating === 'understood' };
     const quiz = reviewer.quizSignals?.[entry.card.id];
     const signal = quiz?.revision === entry.card.revision && (!recall || quiz.at > recall.at) ? quiz : recall;
     const group = !signal ? 'unseen' : signal.correct ? 'familiar' : 'difficult';

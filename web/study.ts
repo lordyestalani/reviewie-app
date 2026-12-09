@@ -248,8 +248,20 @@ export function mergeLocalPage(reviewer: Reviewer, page: number, cards: Card[], 
     localPages: { ...reviewer.localPages, [page]: { count: merged.cards.length - reviewer.cards.length, ...(failed ? { failed } : {}) } } };
 }
 
+export function latestRecallAttempts(cards: StudyCard[], history: Attempt[]) {
+  const byId = new Map(cards.map(card => [card.id, card]));
+  const latest = new Map<string, Attempt>();
+  for (const attempt of history) {
+    const card = byId.get(attempt.cardId);
+    if (card && matchesRecallRevision(card, attempt) && attempt.at >= (latest.get(card.id)?.at ?? -Infinity)) {
+      latest.set(card.id, attempt);
+    }
+  }
+  return latest;
+}
+
 function quickOrder(eligible: StudyCard[], history: Attempt[], random: () => number) {
-  const lastAttempts = new Map(history.map(attempt => [attempt.cardId, attempt]));
+  const lastAttempts = latestRecallAttempts(eligible, history);
   const ordered = eligible.map(card => ({ id: card.id, attempt: lastAttempts.get(card.id), tie: random() }));
   ordered.sort((left, right) => (left.attempt?.at ?? 0) - (right.attempt?.at ?? 0) || left.tie - right.tie);
 
@@ -318,8 +330,15 @@ export function editCard(reviewer: Reviewer, cardId: string, edits: CardEdits): 
     && updated.expectedIdeas.length === card.expectedIdeas.length
     && updated.expectedIdeas.every((idea, index) => idea === card.expectedIdeas[index])) return reviewer;
 
+  let round = reviewer.round;
+  if (round?.retry.includes(cardId)) {
+    // Keep the first already-queued visit and remove repeats earned by the old rubric.
+    const first = round.queue.indexOf(cardId);
+    const queue = round.queue.filter((id, index) => id !== cardId || index === first);
+    round = { ...round, queue, retry: round.retry.filter(id => id !== cardId), total: round.completed + queue.length };
+  }
   return {
-    ...reviewer, updatedAt: Date.now(),
+    ...reviewer, round, updatedAt: Date.now(),
     cards: reviewer.cards.map(candidate => candidate.id === cardId
       ? { ...candidate, ...updated, revision: candidate.revision + 1, recallRevision: undefined,
         choice: undefined, choiceRevision: undefined, choiceAuthored: undefined, choiceSource: undefined,

@@ -1,3 +1,5 @@
+import { sampleCards } from '../web/sample.ts';
+import { editCard, editChoice, makeReviewer } from '../web/study.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
@@ -180,6 +182,7 @@ interface SavedReviewer {
   cards: SavedCard[];
   history: Array<{ cardId: string; rating: string; recallRevision?: number }>;
   round: { queue: string[]; retry: string[]; completed: number } | null;
+  quiz?: { items: { cardId: string }[] };
   source: { kind: string; file?: Blob };
 }
 
@@ -915,4 +918,50 @@ test('a delayed feedback response cannot recreate the deleted reviewer', async (
   await expect.poll(async () => (await persisted(page)).length).toBe(0);
   await page.reload();
   await expect(button(page, `Delete ${sampleTitle}`)).toHaveCount(0);
+});
+
+
+test('saved corrected recall ratings stay fresh in quick review and smart practice after reload', async ({ page }) => {
+  await mockWorker(page, { available: false });
+  await page.addInitScript(() => { Math.random = () => 0.999; });
+  const original = makeReviewer('Saved corrected cards', { kind: 'sample' }, [], sampleCards);
+  const [missed, familiar, difficult, stayedFamiliar, later] = original.cards;
+  original.history = original.cards.map(({ id: cardId }, i) => ({ cardId, at: i + 1, recallRevision: 0,
+    rating: i === 0 || i === 2 ? 'missed' : 'understood' }));
+  let seed = original;
+  for (const card of [missed, familiar]) {
+    seed = editCard(seed, card.id, { ...card, question: 'Revised: ' + card.question });
+    seed = editChoice(seed, card.id, card.revision + 1, card.choice);
+  }
+  await page.goto('/');
+  await expect(button(page, 'Try a sample')).toBeVisible();
+  await page.evaluate(async record => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open('reviewie');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const transaction = db.transaction('reviewers', 'readwrite');
+        transaction.oncomplete = () => { db.close(); resolve(); };
+        transaction.onerror = () => reject(transaction.error);
+        transaction.objectStore('reviewers').put({ ...record, storageRevision: 1 });
+      };
+    });
+  }, seed);
+  await page.reload();
+  await openSaved(page, seed.title);
+  await button(page, 'Start review').click();
+  const recallOrder = [difficult.id, missed.id, familiar.id, stayedFamiliar.id, later.id];
+  await expect.poll(async () => (await persisted(page))[0]?.round?.queue).toEqual(recallOrder);
+  await page.reload();
+  await expect(title(page, difficult.question)).toBeVisible();
+  expect((await persisted(page))[0].round?.queue).toEqual(recallOrder);
+  await button(page, 'Create quiz').click();
+  await page.getByLabel('Number of questions').fill('4');
+  await button(page, 'Start quiz').click();
+  const quizOrder = [difficult.id, missed.id, stayedFamiliar.id, familiar.id];
+  await expect.poll(async () => (await persisted(page))[0]?.quiz?.items.map(item => item.cardId)).toEqual(quizOrder);
+  await page.reload();
+  await expect(page.getByTestId('quiz-stem')).toHaveText(difficult.choice!.stem);
+  expect((await persisted(page))[0].quiz?.items.map(item => item.cardId)).toEqual(quizOrder);
 });
