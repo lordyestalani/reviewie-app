@@ -10,6 +10,8 @@ The [third-audit remediation](docs/audits/third-audit.md#remediation) records th
 
 The local app and scoped demo support quizzes, automatic choice generation, and explicit expansion of a saved quiz pool. Each follow-up request is bounded to three text cards. The demo holds a reservation for each inference call. The [quiz evaluation](docs/evaluation/quiz.md) records the live test results and the broader coverage comparison still pending.
 
+The approved [portable backup format](docs/plans/portable-backups.md) describes local export and restore, including source-free archives. Verify round trips and rejected inputs before enabling restore.
+
 ## Architecture
 
 | Component | Responsibility |
