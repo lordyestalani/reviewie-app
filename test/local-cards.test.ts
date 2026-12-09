@@ -83,3 +83,23 @@ test('keeps a qualification on a second line in a tagged definition', () => {
   assert.equal(source.blocks[1].origin, 'structure');
   assert.equal(makeLocalCards(source)[0].explanation, 'A frame that carries a hoist.\nIt is used for light loads only.');
 });
+
+test('cycles through distinct nearby rows instead of reusing the first alternatives', () => {
+  const values = Array.from({ length: 8 }, (_, index) => (index + 1) + ' minutes');
+  const source = table(values.map((value, index) => ['Locker ' + (index + 1), value]));
+  const cards = makeLocalCards(source);
+  assert.equal(cards.length, 8);
+  assert.deepEqual(makeLocalCards(source), cards);
+  const alternatives = new Set<string>();
+  for (const card of cards) {
+    const question = card.choice!;
+    const labels = question.options.map(option => option.label);
+    assert.equal(new Set(labels).size, 4);
+    assert.equal(question.options.find(option => option.id === question.correctId)?.label, card.explanation);
+    labels.filter(label => label !== card.explanation).forEach(label => alternatives.add(label));
+  }
+  assert.deepEqual(alternatives, new Set(values));
+  assert.deepEqual(cards[4].choice?.options.map(option => option.label), values.slice(4));
+  const small = makeLocalCards(table([['Locker', '1 minute'], ['Cart', '2 minutes']]));
+  assert.ok(small.every(card => !card.choice));
+});

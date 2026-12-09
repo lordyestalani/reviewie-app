@@ -6,8 +6,9 @@ function columnChoice(values: string[], index: number, stem: string): Choice | u
   const quantities = values.map(scalarQuantity);
   if (!quantities.every(quantity => quantity && quantity.unit === quantities[0]?.unit)
     || new Set(quantities.map(quantity => quantity?.value)).size !== values.length) return;
-  const options = [index, ...values.keys()].filter((value, position) => position === 0 || value !== index).slice(0, 4)
-    .sort((left, right) => left - right).map(value => ({ id: String(value + 1), label: values[value] }));
+  const rows = Array.from({ length: Math.min(4, values.length) }, (_, offset) => (index + offset) % values.length);
+  const options = rows.sort((left, right) => left - right)
+    .map(row => ({ id: String(row + 1), label: values[row] }));
   return { stem, options, correctId: String(index + 1) };
 }
 
