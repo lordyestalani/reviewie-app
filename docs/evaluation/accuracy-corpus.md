@@ -9,3 +9,5 @@ Record a skipped or unsupported fixture separately from a missed eligible object
 This first corpus includes six authored development documents, one published development page, and one published held-out page. It exercises seven subject areas, but the small sample limits comparisons across subjects. The English source material has English, Filipino and Taglish answer probes. It does not measure generation from Filipino source documents.
 
 Use the [benchmark runner](accuracy-runner.md) to reproduce extraction and capture sanitized outcomes.
+
+The [accuracy findings](accuracy-findings.md) record deterministic before-and-after cases and the remaining live evidence.

@@ -89,8 +89,13 @@ function alignedPageText(items: readonly unknown[], evidence?: EvidenceLine[]) {
     const endsSentence = (cell: PositionedText) => /[.!?]$/u.test(cell.text);
     const labeledRows = first.length === 2 && run.length >= 4 && !first.some(endsSentence)
       && [0, 1].some(column => run.slice(1).every(row => !endsSentence(row[column]) && endsSentence(row[1 - column])));
+    // Independent short sentence endings are common in wrapped columns.
+    // Require that pattern on both sides before relaxing the long-line rule.
+    const wrappedProse = (column: number) => run.slice(1).some((row, index) =>
+      run[index][column].text.length >= 28 && !endsSentence(run[index][column])
+      && row[column].text.length < 28 && endsSentence(row[column]));
     const proseColumns = !labeledRows && first.length === 2 && run.length >= 3
-      && run.every(row => row.every(cell => cell.text.length >= 28));
+      && (run.every(row => row.every(cell => cell.text.length >= 28)) || (wrappedProse(0) && wrappedProse(1)));
     const scalarRows = first.length === 2 && run.length >= 3 && first.every(cell => !/\d|[.!?:]/u.test(cell.text))
       && run.slice(1).every(row => /\p{L}/u.test(row[0].text) && /^\d/u.test(row[1].text));
     const following = cells[end];

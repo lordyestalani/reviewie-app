@@ -112,7 +112,11 @@ function overlapsKeyedBound(choice: Choice) {
     if (option.id === choice.correctId) return false;
     const other = parse(option.label);
     if (!other || (other.unit && bound.unit && other.unit !== bound.unit)) return false;
-    if (other.bound && other.bound !== 'exactly') return isUpper(other.bound) === upper && other.value === bound.value;
+    if (other.bound && other.bound !== 'exactly') {
+      if (isUpper(other.bound) !== upper) return false;
+      if (asksForLimit) return other.value === bound.value;
+      return upper ? other.value >= bound.value : other.value <= bound.value;
+    }
     if (asksForLimit) return other.value === bound.value;
     return upper ? other.value <= bound.value : other.value >= bound.value;
   });

@@ -1,3 +1,4 @@
+import { normalizeQuote } from '../src/contracts.ts';
 import type { AiBinding } from '../src/inference.ts';
 import { reservationCost } from '../src/demo.ts';
 import worker from '../src/worker.ts';
@@ -16,8 +17,8 @@ export const fixtureProvider: Transport = async input => {
       return { response: { confirmed: data.candidates.map((_: unknown, index: number) => index), confirmedChoices: input.deferChoices ? [] : [0] } };
     }
     const quote = 'Cache: A small store of recently used data.';
-    const block = data.evidenceBlocks?.find((candidate: { text: string }) => candidate.text.includes(quote))?.id;
-    if (!block && !data.text?.includes(quote)) return { response: { cards: [] } };
+    const block = data.evidenceBlocks?.find((candidate: { text: string }) => normalizeQuote(candidate.text).includes(quote))?.id;
+    if (!block && !normalizeQuote(data.text ?? '').includes(quote)) return { response: { cards: [] } };
     const card = {
       page: data.page, concept:'Cache', question:'What does Cache mean in this handout?',
       explanation:'A small store of recently used data.', expectedIdeas:['A small store of recently used data.'],

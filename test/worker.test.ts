@@ -651,3 +651,24 @@ test('reports an uncertain provider timeout without echoing provider content', a
   assert.doesNotMatch(raw, /private provider detail/);
   assert.deepEqual(JSON.parse(raw).failedPages, [{ page: 8, reason: 'provider_timeout' }]);
 });
+
+test('drops weaker numeric alternatives when the stem asks which statement is true', async () => {
+  const quote = 'Practice batteries must last at least 4 hours.';
+  const parent = { ...card(1, 'battery life requirement', quote), question: 'What is the battery life requirement?', expectedIdeas: ['At least 4 hours.'] };
+  const cases = [
+    ['Which statement is true of every qualifying battery?', 'At least 2 hours', false],
+    ['Which statement is true of every qualifying battery?', 'At least 6 hours', true],
+    ['What minimum runtime is specified for batteries?', 'At least 2 hours', true],
+    ['What minimum runtime is specified for batteries?', 'No fewer than 4 hours', false],
+  ] as const;
+  for (const [stem, alternative, fair] of cases) {
+    const choice = { stem, correctId: '1', options: ['At least 4 hours', alternative, 'At most 1 hour']
+      .map((label, index) => ({ id: String(index + 1), label })) };
+    const initial = fixture([{ cards: [{ ...parent, choice }] }, { confirmed: [0], confirmedChoices: [0] }], true);
+    const followUp = fixture([{ choices: [{ index: 0, choice }] }, { confirmedChoices: [0] }], true);
+    assert.deepEqual((await (await initial.post('generate', { pages: [{ page: 1, text: quote }] })).json()).cards,
+      [fair ? { ...parent, choice } : parent]);
+    assert.deepEqual((await (await followUp.post('generate', { choiceCards: [parent] })).json()).choices,
+      fair ? [{ index: 0, choice }] : []);
+  }
+});

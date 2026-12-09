@@ -14,7 +14,7 @@ export type SourceDocument = {
 };
 export const sha256 = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
 
-function authoredPdf(pages: SourcePage[]) {
+export function authoredPdf(pages: SourcePage[]) {
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Count ' + pages.length + ' /Kids [' + pages.map((_, n) => (4 + n * 2) + ' 0 R').join(' ') + '] >>',

@@ -127,3 +127,24 @@ test('prepared sample uses source-supported cards and describes its directed fig
     if (card.evidence.kind === 'text') assert.ok(sampleSourceText.includes(card.evidence.quote));
   }
 });
+
+test('keeps wrapped prose in its own column in the frozen computing PDF', async () => {
+  const { default: rawCorpus } = await import('../evaluation/corpus.json', { with: { type: 'json' } });
+  const corpus = rawCorpus as { documents: import('../evaluation/source.ts').SourceDocument[] };
+  const { loadSource } = await import('../evaluation/source.ts');
+  const computing = corpus.documents.find((document: { id: string }) => document.id === 'computing');
+  assert.ok(computing);
+  const { pages: [page] } = await loadSource(computing, new URL('./', import.meta.url));
+  for (const extracted of [page.text, page.rawText!]) {
+    const text = extracted.replace(/\s+/gu, ' ');
+    assert.match(text, /Cache: A small store of recently used data\./u);
+    assert.match(text, /A miss is fetched from the original store\./u);
+    assert.ok(text.indexOf('An expired hit') < text.indexOf('A miss is fetched'));
+  }
+  const { makeLocalCards } = await import('../web/local-cards.ts');
+  const business = corpus.documents.find((document: { id: string }) => document.id === 'business');
+  assert.ok(business);
+  const { pages: [table] } = await loadSource(business, new URL('./', import.meta.url));
+  assert.equal(makeLocalCards(table).length, 8);
+  assert.equal(makeLocalCards(table).filter(card => card.choice).length, 8);
+});
