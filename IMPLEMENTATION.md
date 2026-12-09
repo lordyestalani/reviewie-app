@@ -12,6 +12,8 @@ The local app and scoped demo support quizzes, automatic choice generation, and 
 
 The approved [portable backup format](docs/plans/portable-backups.md) describes local export and restore, including source-free archives. Verify round trips and rejected inputs before enabling restore.
 
+The [accuracy corpus](docs/evaluation/accuracy-corpus.md) extends evaluation beyond the original acceptance fixtures. Keep published holdout material out of tuning and retain separate results for simulated and live inference.
+
 ## Architecture
 
 | Component | Responsibility |

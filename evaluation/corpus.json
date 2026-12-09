@@ -1,0 +1,225 @@
+{
+  "version": 1,
+  "authoredLicense": "MIT",
+  "documents": [
+    {
+      "id": "biology",
+      "split": "development",
+      "difficulty": "medium",
+      "language": "en",
+      "layout": "labeled arrows with ambiguous crossing",
+      "pages": [
+        {
+          "page": 1,
+          "title": "Butterfly stages",
+          "lines": [
+            "A butterfly changes form as it develops. Follow the clear arrows to study its stages."
+          ],
+          "diagram": "butterfly"
+        },
+        {
+          "page": 2,
+          "title": "Uncertain arrow",
+          "lines": [
+            "This sketch has overlapping lines and no clear destination."
+          ],
+          "diagram": "ambiguous",
+          "exclude": "direction cannot be read"
+        }
+      ],
+      "processing": "authored"
+    },
+    {
+      "id": "computing",
+      "split": "development",
+      "difficulty": "medium",
+      "language": "en",
+      "layout": "dense two-column text with repetition",
+      "pages": [
+        {
+          "page": 1,
+          "title": "Cache lookup",
+          "columns": [
+            [
+              "Cache: A small store of recently used data.",
+              "A hit can be returned immediately if the saved entry is still valid.",
+              "An expired hit is fetched again from the original store."
+            ],
+            [
+              "A miss is fetched from the original store.",
+              "A cache is a small store of recently used data.",
+              "Caching often reduces repeated requests. It does not guarantee a faster first request."
+            ]
+          ]
+        }
+      ],
+      "processing": "authored"
+    },
+    {
+      "id": "network",
+      "split": "development",
+      "difficulty": "medium",
+      "language": "en",
+      "layout": "paired definitions and exception",
+      "pages": [
+        {
+          "page": 1,
+          "title": "Routing and forwarding",
+          "lines": [
+            "Routing: Choosing the next hop for a destination.",
+            "Forwarding: Sending a packet to the chosen next hop.",
+            "If no route matches, send the packet on the default route when one is configured. Otherwise discard the packet."
+          ]
+        }
+      ],
+      "processing": "authored"
+    },
+    {
+      "id": "history",
+      "split": "development",
+      "difficulty": "medium",
+      "language": "en",
+      "layout": "chronology and qualification",
+      "pages": [
+        {
+          "page": 1,
+          "title": "Two lunar missions",
+          "lines": [
+            "Apollo 11 landed on the Moon in 1969. Apollo 15 landed in 1971.",
+            "Apollo 15 used a lunar rover. The dates establish sequence but do not on their own establish causation."
+          ]
+        }
+      ],
+      "processing": "authored"
+    },
+    {
+      "id": "business",
+      "split": "development",
+      "difficulty": "easy",
+      "language": "en",
+      "layout": "long two-column table",
+      "pages": [
+        {
+          "page": 1,
+          "title": "Service plan comparison",
+          "table": [
+            [
+              "Plan",
+              "Monthly cost"
+            ],
+            [
+              "Aster",
+              "10 USD"
+            ],
+            [
+              "Birch",
+              "14 USD"
+            ],
+            [
+              "Cedar",
+              "18 USD"
+            ],
+            [
+              "Dahlia",
+              "23 USD"
+            ],
+            [
+              "Elm",
+              "26 USD"
+            ],
+            [
+              "Fir",
+              "30 USD"
+            ],
+            [
+              "Ginkgo",
+              "36 USD"
+            ],
+            [
+              "Hazel",
+              "45 USD"
+            ]
+          ]
+        }
+      ],
+      "processing": "authored"
+    },
+    {
+      "id": "engineering",
+      "split": "development",
+      "difficulty": "hard",
+      "language": "en",
+      "layout": "equation, unit conversion and exception",
+      "pages": [
+        {
+          "page": 1,
+          "title": "Average speed",
+          "lines": [
+            "Average speed is distance traveled divided by elapsed time. The SI unit is m/s.",
+            "If the time is zero, this calculation is undefined.",
+            "A trip of 120 m in 30 s has an average speed of 4 m/s. A speed of 1 m/s equals 3.6 km/h."
+          ]
+        }
+      ],
+      "processing": "authored"
+    },
+    {
+      "id": "psychology",
+      "split": "development",
+      "difficulty": "hard",
+      "language": "en",
+      "layout": "published summary; text only",
+      "origin": "OpenStax, Psychology 2e",
+      "url": "https://assets.openstax.org/oscms-prodcms/media/documents/Psychology2e_WEB.pdf",
+      "localPdf": "psychology.pdf",
+      "rights": "CC BY 4.0 notice on physical page 4 of this PDF edition; retain attribution",
+      "pages": [
+        {
+          "page": 186,
+          "title": "Sensation and perception summary"
+        }
+      ],
+      "processing": "text-only",
+      "sha256": "2f08113c78127bc684922ad6a819db22bd4705ce9fcf28a07f36a2041b1474e2"
+    },
+    {
+      "id": "management",
+      "split": "holdout",
+      "difficulty": "hard",
+      "language": "en",
+      "layout": "published dense glossary; text only",
+      "origin": "OpenStax, Principles of Management",
+      "url": "https://assets.openstax.org/oscms-prodcms/media/documents/PrinciplesofManagement-OP_mGBMvoU.pdf",
+      "localPdf": "management.pdf",
+      "rights": "CC BY 4.0 notice in physical page 10 of this PDF edition; retain attribution",
+      "pages": [
+        {
+          "page": 87,
+          "title": "History of management key terms"
+        }
+      ],
+      "processing": "text-only",
+      "sha256": "74aaaed16f58f6fe591bf6a100657f5397d261468a16c12fb064c4fbc45fefae",
+      "download": "https://openlibrary-repo.ecampusontario.ca/jspui/bitstream/123456789/811/2/PrinciplesofManagement-OP_mGBMvoU.pdf"
+    }
+  ],
+  "answerLanguages": [
+    "en",
+    "fil",
+    "en-fil"
+  ],
+  "unsupported": [
+    {
+      "kind": "wholly scanned",
+      "rule": "Exclude from eligible coverage and record the unsupported input separately."
+    },
+    {
+      "kind": "handwritten",
+      "rule": "Exclude from eligible coverage and record the unsupported input separately."
+    },
+    {
+      "kind": "ambiguous figure",
+      "rule": "Score false acceptance separately. No eligible direction objective."
+    }
+  ]
+}
