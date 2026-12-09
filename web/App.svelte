@@ -11,7 +11,8 @@
   import QuizPanel from './QuizPanel.svelte';
   import { quizPool } from './quiz';
   import SourcePanel from './SourcePanel.svelte';
-  import { deleteReviewer, listReviewers, putReviewer, readBackupSnapshot, readPdfFile, readReviewer, ReviewerConflictError } from './storage';
+  import { readPdfFile, ReviewerConflictError } from './storage';
+  import { createReviewerStore, setMember } from './reviewer-store.svelte';
   import {
     addInferenceMetrics, baseCardEdited, cardsForChoiceGeneration, choiceAttempts, currentCard, currentChoice, editCard, editChoice, excludeCard, restoreCard, generationContext, makeReviewer, markUnderstood, mergeLocalPage, mergePageResults,
     rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, saveSimplification, startRound, type InferenceMetrics, type Reviewer, type StudyCard,
@@ -25,7 +26,8 @@
     { value: 'missed', label: 'Missed it' }, { value: 'partial', label: 'Almost' }, { value: 'understood', label: 'Got it' },
   ];
 
-  let reviewers = $state.raw<Reviewer[]>([]);
+  const store = createReviewerStore();
+  let reviewers = $derived(store.reviewers);
   let activeId = $state('');
   let reviewer = $derived(reviewers.find(item => item.id === activeId));
   let nextCard = $derived(reviewer && currentCard(reviewer));
@@ -45,14 +47,6 @@
   let sharedAllowance = $state(false);
   let aiProbe = 0;
   let libraryError = $state('');
-  let saveErrors = $state.raw(new Set<string>());
-  let saveConflicts = $state.raw(new Set<string>());
-  let reloadErrors = $state.raw(new Set<string>());
-  let writing = $state.raw(new Set<string>());
-  const persisted = new Map<string, number>();
-  const writes = new Map<string, Promise<void>>();
-  const removal = new Set<string>();
-
   let file = $state.raw<File | null>(null);
   let preparedPdf: PdfDocument | null = null;
   let pageCount = $state(0);
@@ -100,9 +94,7 @@
   onMount(() => {
     const controller = new AbortController();
     void refreshAi(controller.signal);
-    void listReviewers().then(items => {
-      reviewers = items;
-      for (const item of items) persisted.set(item.id, item.storageRevision ?? 0);
+    void store.load().then(items => {
       try {
         activeId = localStorage.getItem(activeKey) ?? '';
         if (activeId && localStorage.getItem(quizViewKey) === activeId && items.some(item => item.id === activeId && item.quiz)) quizView = 'resume';
@@ -122,74 +114,13 @@
     }
   }
 
-  function setMember(map: Set<string>, id: string, present: boolean) {
-    const next = new Set(map);
-    if (present) next.add(id);
-    else next.delete(id);
-    return next;
-  }
-
-  function enqueue(id: string, action: () => Promise<void>) {
-    const next = (writes.get(id) ?? Promise.resolve()).catch(() => {}).then(action);
-    writes.set(id, next);
-    return next;
-  }
-
-  function save(snapshot: Reviewer) {
-    const { id } = snapshot;
-    writing = setMember(writing, id, true);
-    const result = enqueue(id, async () => {
-      persisted.set(id, await putReviewer(snapshot, persisted.get(id)));
-      if (snapshot.source.kind === 'pdf' && snapshot.source.file) {
-        const { file: _file, ...source } = snapshot.source;
-        reviewers = reviewers.map(item => item.id === id && item.source === snapshot.source ? { ...item, source } : item);
-      }
-    });
-    const settle = (failed: boolean, error?: unknown) => {
-      if (writes.get(id) !== result) return;
-      saveErrors = setMember(saveErrors, id, failed);
-      saveConflicts = setMember(saveConflicts, id, error instanceof ReviewerConflictError);
-      writes.delete(id);
-      writing = setMember(writing, id, false);
-    };
-    void result.then(() => settle(false), error => settle(true, error));
-  }
-
   async function loadSavedVersion(id: string) {
-    if (removal.has(id)) return;
-    removal.add(id);
-    generation.get(id)?.abort();
-    choiceGeneration.get(id)?.abort();
-    if (activeId === id) resetCard();
-    try {
-      await writes.get(id)?.catch(() => {});
-      const saved = await readReviewer(id);
-      if (saved) {
-        persisted.set(id, saved.storageRevision ?? 0);
-        reviewers = reviewers.map(item => item.id === id ? saved : item);
-      } else {
-        persisted.delete(id);
-        reviewers = reviewers.filter(item => item.id !== id);
-        if (activeId === id) navigate();
-      }
-      saveErrors = setMember(saveErrors, id, false);
-      saveConflicts = setMember(saveConflicts, id, false);
-      reloadErrors = setMember(reloadErrors, id, false);
-    } catch {
-      reloadErrors = setMember(reloadErrors, id, true);
-    } finally {
-      removal.delete(id);
-    }
-  }
-
-  function change(id: string, apply: (current: Reviewer) => Reviewer) {
-    const previous = reviewers.find(item => item.id === id);
-    if (!previous || removal.has(id)) return false;
-    const next = apply(previous);
-    if (next === previous) return false;
-    reviewers = reviewers.map(item => item.id === id ? next : item);
-    save(next);
-    return true;
+    const result = await store.reload(id, () => {
+      generation.get(id)?.abort();
+      choiceGeneration.get(id)?.abort();
+      if (activeId === id) resetCard();
+    });
+    if (result === 'missing' && activeId === id) navigate();
   }
 
   function resetCard() {
@@ -233,8 +164,7 @@
   }
 
   function add(item: Reviewer) {
-    reviewers = [item, ...reviewers];
-    save(item);
+    store.add(item);
     navigate(item.id);
   }
 
@@ -330,7 +260,7 @@
 
   async function runLocalPreparation(item: Reviewer, selection: number[], pdf?: PdfDocument) {
     const { id } = item;
-    if (!item.localPages || generation.has(id) || removal.has(id) || !selection.length) return;
+    if (!item.localPages || generation.has(id) || store.isRemoving(id) || !selection.length) return;
     const controller = new AbortController();
     stoppedPreparation = setMember(stoppedPreparation, id, false);
     generation = new Map(generation).set(id, controller);
@@ -347,8 +277,8 @@
           failed = true;
         }
         controller.signal.throwIfAborted();
-        if (!change(id, current => mergeLocalPage(current, page, cards, failed))) return;
-        await writes.get(id);
+        if (!store.change(id, current => mergeLocalPage(current, page, cards, failed))) return;
+        await store.waiting(id);
       }
     } catch {
       // Saved page outcomes survive cancellation and failed writes. A reload can retry unfinished pages.
@@ -362,7 +292,7 @@
   }
 
   async function runGeneration(item: Reviewer, selection: number[], pdf?: PdfDocument) {
-    if (item.source.kind !== 'pdf' || generation.has(item.id) || !selection.length || removal.has(item.id)) return;
+    if (item.source.kind !== 'pdf' || generation.has(item.id) || !selection.length || store.isRemoving(item.id)) return;
     const { id } = item;
     const controller = new AbortController();
     const { signal } = controller;
@@ -370,10 +300,10 @@
     generation = new Map(generation).set(id, controller);
     const enrichment = item.localPages !== undefined;
     const unsubmitted = new Set(selection);
-    const rememberUnsubmitted = (reason: string) => unsubmitted.size && change(id, current => mergePageResults(current,
+    const rememberUnsubmitted = (reason: string) => unsubmitted.size && store.change(id, current => mergePageResults(current,
       [...unsubmitted].map(page => ({ page, status: 'failed', reason })), []));
     try {
-      if (enrichment && !item.enrichmentStarted) change(id, current => ({ ...current, enrichmentStarted: true, updatedAt: Date.now() }));
+      if (enrichment && !item.enrichmentStarted) store.change(id, current => ({ ...current, enrichmentStarted: true, updatedAt: Date.now() }));
       let quizGeneration = false;
       let metrics = item.generationMetrics;
       let priorCards = generationContext(item.cards);
@@ -388,10 +318,10 @@
         const work = batch;
         const pages = work.map(({ input }) => input);
         batch = [];
-        if (!change(id, current => work.reduce((saved, { plan, section, input }) => saveSection(saved, plan, section, {
+        if (!store.change(id, current => work.reduce((saved, { plan, section, input }) => saveSection(saved, plan, section, {
           page: input.page, status: 'pending', reason: 'This request may have been sent. No result was saved.', retryCandidates: input.retryCandidates,
         }, []), current))) return false;
-        await writes.get(id);
+        await store.waiting(id);
         signal.throwIfAborted();
         for (const { page } of pages) unsubmitted.delete(page);
         const single = work[0];
@@ -404,11 +334,11 @@
         priorCards = [...priorCards, ...result.cards].slice(-limits.priorIdeas);
         quizGeneration ||= result.quizGeneration === true;
         metrics = addInferenceMetrics(metrics, result.metrics);
-        if (!change(id, current => ({ ...work.reduce((saved, { plan, section, input }) => {
+        if (!store.change(id, current => ({ ...work.reduce((saved, { plan, section, input }) => {
           const update = result.pages.find(page => page.page === input.page)!;
           return saveSection(saved, plan, section, update, result.cards.filter(card => card.page === input.page));
         }, current), generationMetrics: metrics }))) return false;
-        await writes.get(id);
+        await store.waiting(id);
         signal.throwIfAborted();
         if (result.unavailable) {
           ai = 'unavailable';
@@ -416,7 +346,7 @@
         }
         if (!result.unavailable && !result.interrupted) return true;
         rememberUnsubmitted('This page was not submitted because generation stopped. Retry when ready.');
-        await writes.get(id);
+        await store.waiting(id);
         return false;
       }
       for (const page of selection) {
@@ -430,9 +360,9 @@
           signal.throwIfAborted();
           if (!await submitBatch()) return;
           unsubmitted.delete(page);
-          change(id, current => mergePageResults(current, [{ page, status: 'failed',
+          store.change(id, current => mergePageResults(current, [{ page, status: 'failed',
             reason: `This page was not submitted. ${error instanceof Error ? error.message : 'The PDF page could not be read.'}` }], []));
-          await writes.get(id);
+          await store.waiting(id);
           continue;
         }
         const plan = await planSections(input);
@@ -462,7 +392,7 @@
       if (!signal.aborted) {
         rememberUnsubmitted(pdf ? 'This page was not submitted because generation stopped. Retry when ready.'
           : 'This page was not submitted because the original PDF could not be opened.');
-        await writes.get(id)?.catch(() => {});
+        await store.waiting(id)?.catch(() => {});
       }
     } finally {
       await pdf?.close().catch(() => {});
@@ -482,7 +412,7 @@
     try {
       const explanation = await simplifyExplanation(card, controller.signal);
       controller.signal.throwIfAborted();
-      if (explanation) change(item.id, current => saveSimplification(current, card.id, revision, explanation));
+      if (explanation) store.change(item.id, current => saveSimplification(current, card.id, revision, explanation));
       else rewriteNotice = 'The simpler version did not pass the source check.';
     } catch (error) {
       if (!controller.signal.aborted) rewriteNotice = error instanceof Error ? error.message : 'A simpler explanation could not be prepared.';
@@ -500,7 +430,7 @@
 
   async function convertSavedCards(id: string, signal: AbortSignal, manual: boolean) {
     const current = reviewers.find(item => item.id === id);
-    if (current?.source.kind !== 'pdf' || saveConflicts.has(id)
+    if (current?.source.kind !== 'pdf' || store.hasConflict(id)
       || (!manual && ((current.quizFallback && current.quizFallback.autoUsed !== false) || quizPool(current).length))) return;
     const candidates = cardsForChoiceGeneration(current, manual);
     if (!candidates.length) return;
@@ -537,20 +467,20 @@
         signal.throwIfAborted();
         if (markedUnchanged && current.quizFallback) {
           const fallback = { ...current.quizFallback, attempted };
-          change(id, item => ({ ...item, quizFallback: fallback }));
+          store.change(id, item => ({ ...item, quizFallback: fallback }));
         }
         return;
       }
     }
     signal.throwIfAborted();
-    if (!change(id, item => ({ ...item, quizFallback: { state: 'started', manual, autoUsed, attempted } }))) return;
+    if (!store.change(id, item => ({ ...item, quizFallback: { state: 'started', manual, autoUsed, attempted } }))) return;
     // Claim the attempt in storage before spending inference, including when two tabs are open.
-    const claimed = await writes.get(id)?.then(() => true, () => false);
+    const claimed = await store.waiting(id)?.then(() => true, () => false);
     signal.throwIfAborted();
     if (!claimed || !reviewers.some(item => item.id === id)) return;
     const result = await generateFallbackChoices(cardsToSend, signal);
     signal.throwIfAborted();
-    change(id, item => {
+    store.change(id, item => {
       const choices = new Map(result.choices.map(({ index, choice }) => [cardsToSend[index].id, { candidate: cardsToSend[index], choice }]));
       let accepted = 0;
       const cards = item.cards.map(card => {
@@ -568,14 +498,14 @@
   }
 
   async function generateMoreQuestions(id: string) {
-    if (generation.has(id) || choiceGeneration.has(id) || removal.has(id)) return;
+    if (generation.has(id) || choiceGeneration.has(id) || store.isRemoving(id)) return;
     const controller = new AbortController();
     choiceGeneration = new Map(choiceGeneration).set(id, controller);
     try {
       await convertChoices(id, controller.signal, true);
     } catch (error) {
       if (!controller.signal.aborted) {
-        change(id, item => ({ ...item, quizFallback: { ...item.quizFallback, state: 'failed', manual: true,
+        store.change(id, item => ({ ...item, quizFallback: { ...item.quizFallback, state: 'failed', manual: true,
           failureReason: error instanceof Error ? error.message : 'Quiz question generation was interrupted.' } }));
       }
     } finally {
@@ -586,7 +516,7 @@
   }
 
   function start(mode: RoundMode) {
-    if (reviewer && change(reviewer.id, item => startRound(item, mode))) resetCard();
+    if (reviewer && store.change(reviewer.id, item => startRound(item, mode))) resetCard();
   }
 
   function selfReview() {
@@ -599,7 +529,7 @@
   function rate(rating: Rating) {
     if (!reviewer || !nextCard || phase !== 'self') return;
     const card = nextCard;
-    if (change(reviewer.id, item => rateCard(item, card.id, recallRevision(card), rating))) resetCard();
+    if (store.change(reviewer.id, item => rateCard(item, card.id, recallRevision(card), rating))) resetCard();
   }
 
   async function submitAnswer(event: SubmitEvent) {
@@ -614,7 +544,7 @@
     try {
       const result = await getFeedback(submitted, submittedAnswer.trim(), baseCardEdited(submitted), controller.signal);
       if (controller.signal.aborted || activeId !== id || pendingAnswer !== controller) return;
-      if (change(id, item => rateCard(item, submitted.id, recallRevision(submitted), result.rating, undefined, submittedAnswer))) {
+      if (store.change(id, item => rateCard(item, submitted.id, recallRevision(submitted), result.rating, undefined, submittedAnswer))) {
         feedback = { card: submitted, result };
         void refreshAi(controller.signal);
       }
@@ -645,7 +575,7 @@
       editError = 'Enter a question, an explanation, and 1–12 expected ideas of up to 500 characters each.';
       return;
     }
-    if (change(reviewer.id, item => editCard(item, id, { question, explanation, expectedIdeas }))) {
+    if (store.change(reviewer.id, item => editCard(item, id, { question, explanation, expectedIdeas }))) {
       pendingAnswer?.abort();
       pendingAnswer = null;
       answerError = '';
@@ -657,19 +587,19 @@
     if (!reviewer || !edit) return;
     const reviewerId = reviewer.id;
     const cardId = edit.id;
-    if (!change(reviewerId, item => excludeCard(item, cardId))) return;
+    if (!store.change(reviewerId, item => excludeCard(item, cardId))) return;
     lastExclusion = { reviewerId, cardId };
     resetCard();
   }
 
   function restore(cardId: string) {
-    if (!reviewer || saveConflicts.has(reviewer.id)) return;
-    if (change(reviewer.id, item => restoreCard(item, cardId)) && lastExclusion?.cardId === cardId) lastExclusion = null;
+    if (!reviewer || store.hasConflict(reviewer.id)) return;
+    if (store.change(reviewer.id, item => restoreCard(item, cardId)) && lastExclusion?.cardId === cardId) lastExclusion = null;
   }
 
   function overrideRating() {
     if (!reviewer || !feedback || feedback.result.rating === 'understood') return;
-    if (change(reviewer.id, item => markUnderstood(item, feedback!.card.id))) {
+    if (store.change(reviewer.id, item => markUnderstood(item, feedback!.card.id))) {
       feedback = { ...feedback, result: { rating: 'understood', gotRight: 'Marked as understood.', correction: '' } };
     }
   }
@@ -701,10 +631,7 @@
         source: archived.source.kind === 'pdf' && !pdf
           ? { ...archived.source, attachmentOmitted: true } : archived.source,
       };
-      const saved = restored.source.kind === 'pdf' && pdf ? { ...restored, source: { ...restored.source, file: pdf } } : restored;
-      const revision = await putReviewer(saved, undefined);
-      persisted.set(restored.id, revision);
-      reviewers = [restored, ...reviewers];
+      await store.restore(restored, pdf);
       form.reset();
       restoreDialog.close();
       navigate(restored.id);
@@ -724,14 +651,14 @@
   }
 
   function canExportBackup(id: string) {
-    return !writing.has(id) && persisted.has(id) && !saveErrors.has(id) && !saveConflicts.has(id) && !removal.has(id);
+    return !store.isWriting(id) && store.isPersisted(id) && !store.saveFailed(id) && !store.hasConflict(id) && !store.isRemoving(id);
   }
 
   async function exportBackup(event: SubmitEvent) {
     event.preventDefault();
     if (backupBusy) return;
     const id = backupId;
-    const revision = persisted.get(id);
+    const revision = store.revision(id);
     if (revision === undefined || !canExportBackup(id)) {
       backupError = 'Wait for the latest changes to save before exporting.';
       return;
@@ -739,9 +666,9 @@
     backupBusy = true;
     backupError = '';
     try {
-      const { reviewer: snapshot, pdf } = await readBackupSnapshot(id, revision, includeBackupPdf);
+      const { reviewer: snapshot, pdf } = await store.readBackup(id, revision, includeBackupPdf);
       const backup = await createBackup(snapshot, pdf);
-      if (!canExportBackup(id) || persisted.get(id) !== revision) {
+      if (!canExportBackup(id) || store.revision(id) !== revision) {
         backupError = 'The reviewer changed during export. Wait for the newest save and try again.';
         return;
       }
@@ -774,7 +701,7 @@
       nameError = 'Enter a reviewer name.';
       return;
     }
-    change(renameId, item => renameReviewer(item, title));
+    store.change(renameId, item => renameReviewer(item, title));
     renameDialog.close();
   }
 
@@ -794,40 +721,24 @@
   async function removeReviewer() {
     if (!deleteTarget || deleting) return;
     const { id } = deleteTarget;
-    removal.add(id);
-    generation.get(id)?.abort();
-    choiceGeneration.get(id)?.abort();
-    if (activeId === id) pendingAnswer?.abort();
     deleting = true;
     deleteError = '';
-    const result = enqueue(id, async () => {
-      const revision = persisted.get(id);
-      if (revision !== undefined) await deleteReviewer(id, revision);
-      persisted.delete(id);
-    });
     try {
-      await result;
-      reviewers = reviewers.filter(item => item.id !== id);
-      saveErrors = setMember(saveErrors, id, false);
-      saveConflicts = setMember(saveConflicts, id, false);
-      reloadErrors = setMember(reloadErrors, id, false);
-      writing = setMember(writing, id, false);
+      await store.remove(id, () => {
+        generation.get(id)?.abort();
+        choiceGeneration.get(id)?.abort();
+        if (activeId === id) pendingAnswer?.abort();
+      });
       if (activeId === id) navigate();
       deleteTarget = null;
       deleteDialog.close();
     } catch (error) {
       if (error instanceof ReviewerConflictError) {
-        saveConflicts = setMember(saveConflicts, id, true);
         deleteError = 'This reviewer changed in another tab. Load the saved version before deleting it.';
       } else {
         deleteError = 'Browser storage could not delete this reviewer. The saved reviewer is still available.';
       }
     } finally {
-      if (writes.get(id) === result) {
-        writes.delete(id);
-        writing = setMember(writing, id, false);
-      }
-      removal.delete(id);
       deleting = false;
     }
   }
@@ -920,7 +831,7 @@
             <li class="surface reviewer-row">
               <button class="reviewer-link" type="button" onclick={() => navigate(saved.id)}>
                 <span class="sheet-icon" aria-hidden="true">{saved.source.kind === 'sample' ? '↗' : '▤'}</span>
-                <span><strong>{saved.title}</strong><span class="muted small">{saved.cards.filter(item => !item.excluded).length} cards{saved.round?.queue.length ? ' · Round in progress' : ''}{writing.has(saved.id) ? ' · Saving to this device' : saveConflicts.has(saved.id) ? ' · Changed in another tab' : saveErrors.has(saved.id) ? ' · Changes unsaved' : ''}</span></span>
+                <span><strong>{saved.title}</strong><span class="muted small">{saved.cards.filter(item => !item.excluded).length} cards{saved.round?.queue.length ? ' · Round in progress' : ''}{store.isWriting(saved.id) ? ' · Saving to this device' : store.hasConflict(saved.id) ? ' · Changed in another tab' : store.saveFailed(saved.id) ? ' · Changes unsaved' : ''}</span></span>
               </button>
               <div class="actions reviewer-actions">
                 <button class="button quiet compact" aria-label={`Rename ${saved.title}`} type="button" onclick={() => openRename(saved)}>Rename</button>
@@ -947,22 +858,22 @@
       </div>
     </div>
 
-    {#if writing.has(reviewer.id)}
+    {#if store.isWriting(reviewer.id)}
       <p class="small muted save-status" role="status">Saving to this device…</p>
-    {:else if saveConflicts.has(reviewer.id)}
+    {:else if store.hasConflict(reviewer.id)}
       <div class="notice error" role="alert">
         This reviewer changed in another tab. Changes from this tab are only available here. Loading the saved version discards those changes.
-        {#if reloadErrors.has(reviewer.id)} The saved version could not be loaded. Try again. {/if}
+        {#if store.reloadFailed(reviewer.id)} The saved version could not be loaded. Try again. {/if}
         <button class="button quiet compact" type="button" onclick={() => reviewer && loadSavedVersion(reviewer.id)}>Load saved version</button>
       </div>
-    {:else if saveErrors.has(reviewer.id)}
+    {:else if store.saveFailed(reviewer.id)}
       <div class="notice error" role="alert">
-        {persisted.has(reviewer.id) ? 'Earlier progress was saved. Your latest changes are only available in this open session.' : 'This reviewer could not be saved. It is still available in this open session.'}
-        <button class="button quiet compact" type="button" onclick={() => reviewer && save(reviewer)}>Retry saving</button>
+        {store.isPersisted(reviewer.id) ? 'Earlier progress was saved. Your latest changes are only available in this open session.' : 'This reviewer could not be saved. It is still available in this open session.'}
+        <button class="button quiet compact" type="button" onclick={() => reviewer && store.save(reviewer)}>Retry saving</button>
       </div>
     {:else}
       <p class="small muted save-status" role="status">
-        {#if persisted.has(reviewer.id) && (!quizView || reviewer.quiz)}
+        {#if store.isPersisted(reviewer.id) && (!quizView || reviewer.quiz)}
           {quizView ? 'Quiz progress saved.' : 'Review progress saved.'}
         {/if}
       </p>
@@ -975,7 +886,7 @@
     {#if lastExclusion?.reviewerId === reviewer.id && excludedCards.some(item => item.id === lastExclusion?.cardId)}
       <div class="notice" role="status">
         Card excluded from practice.
-        <button class="button secondary compact" type="button" disabled={saveConflicts.has(reviewer.id)}
+        <button class="button secondary compact" type="button" disabled={store.hasConflict(reviewer.id)}
           onclick={() => lastExclusion && restore(lastExclusion.cardId)}>Undo exclusion</button>
       </div>
     {/if}
@@ -986,7 +897,7 @@
           {#each excludedCards as excluded (excluded.id)}
             <li class="reviewer-row">
               <p>{excluded.question} <span class="small muted">· Page {excluded.page}</span></p>
-              <button class="button secondary compact" type="button" disabled={saveConflicts.has(reviewer.id)}
+              <button class="button secondary compact" type="button" disabled={store.hasConflict(reviewer.id)}
                 aria-label={'Restore ' + excluded.question} onclick={() => restore(excluded.id)}>Restore</button>
             </li>
           {/each}
@@ -1006,13 +917,13 @@
           <p role="status">{processingPage.get(reviewer.id) ?? 'Preparing on this device…'}</p>
         {:else if localUnfinished.length}
           <p>Local preparation has {localUnfinished.length} unfinished {localUnfinished.length === 1 ? 'page' : 'pages'}.</p>
-          <button class="button secondary compact" type="button" disabled={sourceOmitted || saveConflicts.has(reviewer.id)}
+          <button class="button secondary compact" type="button" disabled={sourceOmitted || store.hasConflict(reviewer.id)}
             onclick={() => reviewer && runLocalPreparation(reviewer, localUnfinished)}>Retry local preparation</button>
         {:else}
           <p><strong>Local preparation complete.</strong> Glossary and table cards cover the supported lookups on these pages. Other concepts may need further study.</p>
           {#if !reviewer.enrichmentStarted}
             <p class="small muted">Enrichment sends selected text, source structure and saved study objectives to Cloudflare. Pages with graphics may send full-page images.</p>
-            <button class="button secondary compact" type="button" disabled={sourceOmitted || busy || ai !== 'ready' || saveConflicts.has(reviewer.id)}
+            <button class="button secondary compact" type="button" disabled={sourceOmitted || busy || ai !== 'ready' || store.hasConflict(reviewer.id)}
               onclick={() => reviewer && runGeneration(reviewer, reviewer.selection)}>Enrich with AI</button>
           {:else if !busy && !failed.length && !pending.length}
             <p><strong>Enrichment complete.</strong></p>
@@ -1088,9 +999,9 @@
     {/if}
 
     {#if quizView}
-      <QuizPanel {reviewer} busy={busy || choiceGeneration.has(reviewer.id)} canGenerate={!sourceOmitted && ai === 'ready' && !saveConflicts.has(reviewer.id)}
+      <QuizPanel {reviewer} busy={busy || choiceGeneration.has(reviewer.id)} canGenerate={!sourceOmitted && ai === 'ready' && !store.hasConflict(reviewer.id)}
         generate={() => reviewer && generateMoreQuestions(reviewer.id)} create={quizView === 'create'} close={() => setQuizView(null)}
-        update={apply => change(activeId, apply)} />
+        update={apply => store.change(activeId, apply)} />
     {:else}
       <div class="actions quiz-toolbar" aria-label="Reviewer activities">
         <button class="button secondary compact" type="button" onclick={() => setQuizView('create')}>Create quiz</button>
@@ -1143,7 +1054,7 @@
             </div>
           {:else}
             <form onsubmit={submitAnswer}>
-              <label class="field">Answer <textarea value={answer} oninput={event => reviewer && change(reviewer.id, item => saveRecallDraft(item, event.currentTarget.value))} readonly={Boolean(pendingAnswer)} rows="4" maxlength={limits.answer} placeholder="Explain it in your own words…"></textarea></label>
+              <label class="field">Answer <textarea value={answer} oninput={event => reviewer && store.change(reviewer.id, item => saveRecallDraft(item, event.currentTarget.value))} readonly={Boolean(pendingAnswer)} rows="4" maxlength={limits.answer} placeholder="Explain it in your own words…"></textarea></label>
               {#if answerError}<p class="notice error" role="alert">{answerError}</p>{/if}
               {#if ai === 'paused'}<p class="muted small">The demo’s AI allowance is paused. You can use Self-review.</p>
               {:else if ai === 'unavailable'}<p class="muted small">AI feedback is unavailable. Self-review works offline.</p>{/if}
@@ -1170,7 +1081,7 @@
         {@const draft = choiceEditor}
         {#key draft}
           <ChoiceEditor card={draft} close={() => choiceEditor = null}
-            save={choice => change(activeId, current => editChoice(current, draft.id, draft.revision, choice))} />
+            save={choice => store.change(activeId, current => editChoice(current, draft.id, draft.revision, choice))} />
         {/key}
       {/if}
 
