@@ -101,6 +101,30 @@ export function readReviewer(id: string): Promise<SavedReviewer | undefined> {
   });
 }
 
+export function readBackupSnapshot(id: string, expectedRevision: number, includePdf: boolean) {
+  return useStore<{ reviewer: SavedReviewer; pdf?: Blob }>(includePdf ? [storeName, sourceStore] : storeName,
+    'readonly', (transaction, setResult, abort) => {
+      const reading = transaction.objectStore(storeName).get(id);
+      reading.onsuccess = () => {
+        const reviewer = reading.result as SavedReviewer | undefined;
+        if (!reviewer || (reviewer.storageRevision ?? 0) !== expectedRevision) {
+          abort(new ReviewerConflictError('The saved reviewer changed. Load the saved version before exporting.'));
+          return;
+        }
+        if (!includePdf) {
+          setResult({ reviewer });
+          return;
+        }
+        const source = transaction.objectStore(sourceStore).get(id);
+        source.onsuccess = () => {
+          if (!(source.result instanceof Blob)) {
+            abort(new Error('The original PDF is unavailable.'));
+          } else setResult({ reviewer, pdf: source.result });
+        };
+      };
+    });
+}
+
 export function readPdfFile(id: string): Promise<Blob | undefined> {
   return useStore<Blob | undefined>(sourceStore, 'readonly', (transaction, setResult) => {
     const request = transaction.objectStore(sourceStore).get(id);

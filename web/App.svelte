@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { BackupError, createBackup } from './backup';
+  import { readBackupSnapshot } from './storage';
   import { onMount } from 'svelte';
   import { limits, normalizeQuote, type Card, type Page } from '../src/contracts.ts';
   import { checkAiConnection, FeedbackUnavailableError, generateCards, generateFallbackChoices, getFeedback, simplifyExplanation, type AiStatus, type Feedback } from './api';
@@ -66,6 +68,12 @@
   let choiceGeneration = $state.raw(new Map<string, AbortController>());
   let processingPage = $state.raw(new Map<string, string>());
   let lastExclusion = $state.raw<{ reviewerId: string; cardId: string } | null>(null);
+  let backupDialog: HTMLDialogElement;
+  let backupId = '';
+  let backupAllowsPdf = $state(false);
+  let includeBackupPdf = $state(false);
+  let backupBusy = $state(false);
+  let backupError = $state('');
   let pendingAnswer = $state.raw<AbortController | null>(null);
   let pendingRewrite = $state.raw<AbortController | null>(null);
   let rewriteNotice = $state('');
@@ -663,6 +671,51 @@
     }
   }
 
+  function openBackup(item: Reviewer) {
+    backupId = item.id;
+    backupAllowsPdf = item.source.kind === 'pdf';
+    includeBackupPdf = false;
+    backupError = '';
+    backupDialog.showModal();
+  }
+
+  function canExportBackup(id: string) {
+    return persisted.has(id) && !writing.has(id) && !saveErrors.has(id) && !saveConflicts.has(id) && !removal.has(id);
+  }
+
+  async function exportBackup(event: SubmitEvent) {
+    event.preventDefault();
+    if (backupBusy) return;
+    const id = backupId;
+    const revision = persisted.get(id);
+    if (revision === undefined || !canExportBackup(id)) {
+      backupError = 'Wait for the latest changes to save before exporting.';
+      return;
+    }
+    backupBusy = true;
+    backupError = '';
+    try {
+      const { reviewer: snapshot, pdf } = await readBackupSnapshot(id, revision, includeBackupPdf);
+      const backup = await createBackup(snapshot, pdf);
+      if (!canExportBackup(id) || persisted.get(id) !== revision) {
+        backupError = 'The reviewer changed during export. Wait for the newest save and try again.';
+        return;
+      }
+      const url = URL.createObjectURL(backup);
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = 'reviewie-backup.json';
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      backupDialog.close();
+    } catch (error) {
+      backupError = error instanceof BackupError || error instanceof ReviewerConflictError ? error.message
+        : 'The committed reviewer could not be read. Try again or export without the original PDF.';
+    } finally {
+      backupBusy = false;
+    }
+  }
+
   function openRename(item: Reviewer) {
     renameId = item.id;
     nameDraft = item.title;
@@ -840,6 +893,7 @@
         <p class="muted">{eligible} {eligible === 1 ? 'card' : 'cards'}{reviewer.source.kind === 'pdf' ? ` · ${reviewer.selection.length} selected pages` : ''}</p>
       </div>
       <div class="actions reviewer-actions">
+        <button class="button quiet compact" type="button" disabled={!canExportBackup(reviewer.id)} onclick={() => reviewer && openBackup(reviewer)}>Export backup</button>
         <button class="button quiet compact" type="button" aria-label={`Rename ${reviewer.title}`} onclick={() => reviewer && openRename(reviewer)}>Rename</button>
         <button class="button quiet compact" type="button" aria-label={`Delete ${reviewer.title}`} onclick={() => reviewer && confirmDelete(reviewer)}>Delete</button>
       </div>
@@ -1101,6 +1155,21 @@
     {/if}
   {/if}
 </main>
+
+<dialog bind:this={backupDialog} aria-labelledby="backup-title">
+  <h2 id="backup-title">Export backup</h2>
+  <p>The download includes saved study progress and typed answers. It is unencrypted, so store it somewhere private.</p>
+  <form onsubmit={exportBackup}>
+    {#if backupAllowsPdf}
+      <label class="option"><input type="checkbox" bind:checked={includeBackupPdf} disabled={backupBusy} /> Include the original PDF</label>
+    {/if}
+    {#if backupError}<p class="notice error" role="alert">{backupError}</p>{/if}
+    <div class="actions">
+      <button class="button secondary" type="button" disabled={backupBusy} onclick={() => backupDialog.close()}>Cancel</button>
+      <button class="button primary" type="submit" disabled={backupBusy}>{backupBusy ? 'Preparing backup…' : 'Download backup'}</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog bind:this={renameDialog} aria-labelledby="rename-title">
   <h2 id="rename-title">Rename reviewer</h2>
