@@ -7,3 +7,5 @@ The original cases may be processed locally and by the approved evaluation accou
 Record a skipped or unsupported fixture separately from a missed eligible objective. A missing, malformed or rejected card for an eligible objective remains in the denominator. Count each objective once and keep incorrect arrows and unjustified acceptance of ambiguous figures visible even when overall coverage is high.
 
 This first corpus includes six authored development documents, one published development page, and one published held-out page. It exercises seven subject areas, but the small sample limits comparisons across subjects. The English source material has English, Filipino and Taglish answer probes. It does not measure generation from Filipino source documents.
+
+Use the [benchmark runner](accuracy-runner.md) to reproduce extraction and capture sanitized outcomes.

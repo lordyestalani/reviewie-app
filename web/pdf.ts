@@ -222,7 +222,7 @@ export function extractPageEvidence(page: number, items: readonly unknown[], str
   return { page, text, blocks };
 }
 
-function submissionBlocks(source: PageEvidence) {
+export function submissionBlocks(source: PageEvidence) {
   const blocks: EvidenceBlock[] = [];
   let previous: SourceBlock | undefined;
   for (const block of source.blocks) {
