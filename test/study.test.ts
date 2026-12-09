@@ -26,6 +26,7 @@ test('a choice-only edit preserves feedback for the same recall revision', () =>
   assert.equal(withChoice.cards[0].revision, card.revision + 1);
   const rated = rateCard(withChoice, card.id, card.revision, 'understood', 1);
   assert.equal(rated.history.length, 1);
+  assert.equal(rated.history[0].recallRevision, card.revision);
   assert.equal(rateCard(rated, card.id, card.revision, 'understood', 2), rated);
   const changed = editCard(withChoice, card.id, { ...card, question: 'A different recall question' });
   assert.equal(rateCard(changed, card.id, card.revision, 'understood', 1), changed);
@@ -245,4 +246,23 @@ test('quick review redistributes unused slots in small and single-category pools
       assert.deepEqual(queue, reviewer.cards.slice(1, 11).map(card => card.id));
     }
   }
+});
+
+test('recall overrides keep old attempts and stamp only a current rubric', () => {
+  const reviewer = makeReviewer('Legacy history', sample, [1], [makeCard(1), makeCard(2)]);
+  const [original, corrected] = reviewer.cards;
+  const legacy = { ...reviewer, history: reviewer.cards.map(({ id: cardId }) => ({ cardId, at: 1, rating: 'missed' as const })) };
+  const edited = editCard(legacy, corrected.id, { ...corrected, question: 'What does the corrected source say?' });
+  assert.equal(markUnderstood(edited, corrected.id, 2), edited);
+  const accepted = markUnderstood(edited, original.id, 2);
+  assert.deepEqual(accepted.history, [...legacy.history, { cardId: original.id, at: 2, rating: 'understood', recallRevision: 0 }]);
+  const round = startRound(accepted, 'all');
+  const advanced = rateCard(round, original.id, 0, 'understood', 3);
+  const missed = rateCard(advanced, corrected.id, 1, 'missed', 4);
+  const final = markUnderstood(missed, corrected.id, 5);
+  assert.deepEqual(final.history.slice(-2), [
+    { cardId: corrected.id, rating: 'missed', at: 4, recallRevision: 1 },
+    { cardId: corrected.id, rating: 'understood', at: 5, recallRevision: 1 },
+  ]);
+  assert.deepEqual(final.history.slice(0, 2), legacy.history);
 });

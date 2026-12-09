@@ -178,7 +178,7 @@ interface SavedReviewer {
   id: string;
   title: string;
   cards: SavedCard[];
-  history: Array<{ cardId: string; rating: string }>;
+  history: Array<{ cardId: string; rating: string; recallRevision?: number }>;
   round: { queue: string[]; retry: string[]; completed: number } | null;
   source: { kind: string; file?: Blob };
 }
@@ -666,7 +666,11 @@ test('changes to an edited card cancel stale feedback, and an override survives 
   await page.reload();
   const saved = (await persisted(page))[0];
   const edited = saved.cards.find(card => card.question === 'Revised study question')!;
-  expect(saved.history.filter(attempt => attempt.cardId === edited.id).at(-1)?.rating).toBe('understood');
+  expect(saved.history.filter(attempt => attempt.cardId === edited.id).at(-1))
+    .toMatchObject({ rating: 'understood', recallRevision: 1 });
+  await page.reload();
+  await expect(title(page, saved.title)).toBeVisible();
+  expect((await persisted(page))[0].history).toEqual(saved.history);
   expect(saved.round?.retry).not.toContain(edited.id);
   expect(calls.feedback).toHaveLength(2);
 });

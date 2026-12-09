@@ -26,7 +26,7 @@ export type StudyCard = Card & {
   provenance?: 'local-template' | 'ai';
   simplifiedExplanation?: string;
 };
-export type Attempt = { cardId: string; rating: Rating; at: number };
+export type Attempt = { cardId: string; rating: Rating; at: number; recallRevision?: number };
 type ChoiceAttempt = { revision: number; stage: 'automatic' | 'manual' | 'no-context' };
 export type Round = { queue: string[]; retry: string[]; total: number; completed: number };
 export type Reviewer = {
@@ -69,6 +69,11 @@ export function currentChoice(card: StudyCard) {
 
 export function recallRevision(card: StudyCard) {
   return card.recallRevision ?? card.revision;
+}
+
+function matchesRecallRevision(card: StudyCard, attempt: Attempt) {
+  // Legacy attempts are unambiguous only while the original recall rubric is current.
+  return (attempt.recallRevision ?? 0) === recallRevision(card);
 }
 
 export function baseCardEdited(card: StudyCard) {
@@ -296,7 +301,7 @@ export function rateCard(reviewer: Reviewer, cardId: string, submittedRevision: 
 
   return {
     ...reviewer,
-    history: [...reviewer.history, { cardId, rating, at }],
+    history: [...reviewer.history, { cardId, rating, at, recallRevision: submittedRevision }],
     round: {
       queue, retry, total: round.total + Number(repeatNow), completed: round.completed + 1,
     },
@@ -340,10 +345,12 @@ export function excludeCard(reviewer: Reviewer, cardId: string): Reviewer {
 }
 
 export function markUnderstood(reviewer: Reviewer, cardId: string, at = Date.now()): Reviewer {
-  const last = reviewer.history.findLast(attempt => attempt.cardId === cardId);
-  if (!last || last.rating === 'understood' || !reviewer.cards.some(card => card.id === cardId && !card.excluded)) return reviewer;
+  const card = reviewer.cards.find(candidate => candidate.id === cardId && !candidate.excluded);
+  if (!card) return reviewer;
+  const last = reviewer.history.findLast(attempt => attempt.cardId === cardId && matchesRecallRevision(card, attempt));
+  if (!last || last.rating === 'understood') return reviewer;
   return {
     ...reviewer, updatedAt: at, round: removeFromRound(reviewer.round, cardId),
-    history: [...reviewer.history, { cardId, rating: 'understood', at }],
+    history: [...reviewer.history, { cardId, rating: 'understood', at, recallRevision: recallRevision(card) }],
   };
 }
