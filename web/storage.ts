@@ -157,10 +157,13 @@ export function putReviewer(reviewer: Reviewer, expectedRevision: number | undef
   const saveSource = reviewer.source.kind === 'pdf' && expectedRevision === undefined;
   return updateReviewer(reviewer.id, expectedRevision, saveSource, (store, transaction) => {
     const storageRevision = (expectedRevision ?? 0) + 1;
-    const source = reviewer.source.kind === 'pdf' ? { kind: 'pdf', pageCount: reviewer.source.pageCount } : reviewer.source;
+    const source = reviewer.source.kind === 'pdf' ? {
+      kind: 'pdf', pageCount: reviewer.source.pageCount,
+      ...(reviewer.source.attachmentOmitted ? { attachmentOmitted: true } : {}),
+    } : reviewer.source;
     if (saveSource && reviewer.source.kind === 'pdf') {
-      if (!reviewer.source.file) throw new Error('The original PDF could not be saved.');
-      transaction.objectStore(sourceStore).put(reviewer.source.file, reviewer.id);
+      if (reviewer.source.file) transaction.objectStore(sourceStore).put(reviewer.source.file, reviewer.id);
+      else if (!reviewer.source.attachmentOmitted) throw new Error('The original PDF could not be saved.');
     }
     store.put({ ...reviewer, source, storageRevision });
     return storageRevision;

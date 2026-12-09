@@ -134,6 +134,8 @@ blockquote { margin: 14px 0; border-left: 3px solid #9caf91; padding-left: 13px;
 dialog { width: min(440px, calc(100% - 32px)); border: 1px solid var(--line); border-radius: 18px; padding: 24px; color: var(--ink); background: var(--paper); }
 dialog::backdrop { background: rgb(21 44 37 / .42); }
 dialog p { margin-block: 12px; }
+.backup-file { display: grid; gap: 6px; margin-block: 12px; }
+.backup-file input { max-inline-size: 100%; min-inline-size: 0; }
 
 .quiz-toolbar, .quiz-section { margin-bottom: 16px; }
 .save-status { line-height: 1.5rem; min-block-size: 1.5rem; margin-bottom: 8px; }
@@ -194,6 +196,7 @@ dialog p { margin-block: 12px; }
 
 @media (max-width: 420px) {
   .masthead-right { gap: 4px; }
+  .review-heading { align-items: flex-start; flex-direction: column; }
   .connection { padding-inline: 7px; }
   .content { padding-top: 25px; }
   .upload, .generation, .source, .editor, .round-summary { padding: 17px; }

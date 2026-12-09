@@ -3,7 +3,7 @@ import type { Quiz, QuizSignal } from './quiz.ts';
 
 export type Rating = 'missed' | 'partial' | 'understood';
 export type ReviewMode = 'quick' | 'all' | 'retry';
-export type Source = { kind: 'sample' } | { kind: 'pdf'; file?: Blob; pageCount: number };
+export type Source = { kind: 'sample' } | { kind: 'pdf'; file?: Blob; pageCount: number; attachmentOmitted?: true };
 export type ChoiceCounts = { proposed: number; accepted: number; details?: ChoiceDetails };
 export type InferenceMetrics = {
   elapsedMs: number; calls?: number; providerStarts?: number; inputTokens?: number; outputTokens?: number;

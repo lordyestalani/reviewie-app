@@ -210,5 +210,7 @@ export async function readBackup(file: Blob): Promise<{ reviewer: Reviewer; pdf?
   try { content = record(JSON.parse(envelope.payload)); } catch { throw new BackupError('The backup contains invalid data.'); }
   if (!content || !safeTree(content) || !validReviewer(content.reviewer)) throw new BackupError('The backup contains invalid reviewer data.');
   if (content.pdf !== undefined && content.reviewer.source.kind !== 'pdf') throw new BackupError('This reviewer cannot have a PDF attachment.');
-  return { reviewer: content.reviewer, pdf: decodePdf(content.pdf) };
+  const { storageRevision: _revision, ...reviewer } = content.reviewer as Snapshot;
+  const source = reviewer.source.kind === 'pdf' ? { kind: 'pdf' as const, pageCount: reviewer.source.pageCount } : { kind: 'sample' as const };
+  return { reviewer: { ...reviewer, source }, pdf: decodePdf(content.pdf) };
 }

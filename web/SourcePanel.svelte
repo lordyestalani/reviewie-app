@@ -21,7 +21,7 @@
   $effect(() => {
     const id = reviewerId;
     openError = '';
-    if (source.kind !== 'pdf' || !showImage) return;
+    if (source.kind !== 'pdf' || source.attachmentOmitted || !showImage) return;
     const file = source.file;
     let active = true;
     let document: PdfDocument | undefined;
@@ -90,6 +90,8 @@
           <p class="source-text">{citation.text}</p>
         </details>
       {/if}
+    {:else if source.attachmentOmitted}
+      <p class="muted">This backup did not include the original PDF.</p>
     {:else if sourceError}
       <p role="alert" class="notice error">{sourceError}</p>
     {:else}

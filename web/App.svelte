@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { BackupError, createBackup } from './backup';
-  import { readBackupSnapshot } from './storage';
+  import { BackupError, createBackup, readBackup } from './backup';
   import { onMount } from 'svelte';
   import { limits, normalizeQuote, type Card, type Page } from '../src/contracts.ts';
   import { checkAiConnection, FeedbackUnavailableError, generateCards, generateFallbackChoices, getFeedback, simplifyExplanation, type AiStatus, type Feedback } from './api';
@@ -12,7 +11,7 @@
   import QuizPanel from './QuizPanel.svelte';
   import { quizPool } from './quiz';
   import SourcePanel from './SourcePanel.svelte';
-  import { deleteReviewer, listReviewers, putReviewer, readPdfFile, readReviewer, ReviewerConflictError } from './storage';
+  import { deleteReviewer, listReviewers, putReviewer, readBackupSnapshot, readPdfFile, readReviewer, ReviewerConflictError } from './storage';
   import {
     addInferenceMetrics, baseCardEdited, cardsForChoiceGeneration, choiceAttempts, currentCard, currentChoice, editCard, editChoice, excludeCard, restoreCard, generationContext, makeReviewer, markUnderstood, mergeLocalPage, mergePageResults,
     rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, saveSimplification, startRound, type InferenceMetrics, type Reviewer, type StudyCard,
@@ -74,6 +73,10 @@
   let includeBackupPdf = $state(false);
   let backupBusy = $state(false);
   let backupError = $state('');
+  let restoreDialog: HTMLDialogElement;
+  let restoreBusy = $state(false);
+  let restoreError = $state('');
+  let sourceOmitted = $derived(reviewer?.source.kind === 'pdf' && reviewer.source.attachmentOmitted === true);
   let pendingAnswer = $state.raw<AbortController | null>(null);
   let pendingRewrite = $state.raw<AbortController | null>(null);
   let rewriteNotice = $state('');
@@ -671,9 +674,50 @@
     }
   }
 
+  async function restoreBackup(event: SubmitEvent) {
+    event.preventDefault();
+    if (restoreBusy) return;
+    const form = event.currentTarget as HTMLFormElement;
+    const backup = new FormData(form).get('backup');
+    if (!(backup instanceof File) || !backup.size) return;
+    restoreBusy = true;
+    restoreError = '';
+    try {
+      const { reviewer: archived, pdf } = await readBackup(backup);
+      if (pdf && archived.source.kind === 'pdf') {
+        try {
+          const document = await openPdf(pdf, false);
+          try {
+            if (document.pageCount !== archived.source.pageCount) throw new Error();
+          } finally {
+            await document.close();
+          }
+        } catch {
+          throw new BackupError('The attached PDF could not be opened or its page count differs from the backup.');
+        }
+      }
+      const restored: Reviewer = {
+        ...archived, id: crypto.randomUUID(), title: archived.title.slice(0, 501) + ' (restored)',
+        source: archived.source.kind === 'pdf' && !pdf
+          ? { ...archived.source, attachmentOmitted: true } : archived.source,
+      };
+      const saved = restored.source.kind === 'pdf' && pdf ? { ...restored, source: { ...restored.source, file: pdf } } : restored;
+      const revision = await putReviewer(saved, undefined);
+      persisted.set(restored.id, revision);
+      reviewers = [restored, ...reviewers];
+      form.reset();
+      restoreDialog.close();
+      navigate(restored.id);
+    } catch (error) {
+      restoreError = error instanceof BackupError ? error.message : 'The backup could not be saved on this device. Existing reviewers were kept.';
+    } finally {
+      restoreBusy = false;
+    }
+  }
+
   function openBackup(item: Reviewer) {
     backupId = item.id;
-    backupAllowsPdf = item.source.kind === 'pdf';
+    backupAllowsPdf = item.source.kind === 'pdf' && !item.source.attachmentOmitted;
     includeBackupPdf = false;
     backupError = '';
     backupDialog.showModal();
@@ -865,7 +909,11 @@
     {/if}
 
     <section class="library" aria-labelledby="library-title">
-      <div class="section-top"><h2 id="library-title">Your reviewers</h2><span class="muted small">Stored on this device</span></div>
+      <div class="section-top">
+        <h2 id="library-title">Your reviewers</h2>
+        <button class="button secondary compact" type="button" onclick={() => { restoreError = ''; restoreDialog.showModal(); }}>Restore backup</button>
+      </div>
+      <p class="muted small">Stored on this device</p>
       {#if reviewers.length}
         <ul class="reviewer-list">
           {#each reviewers as saved (saved.id)}
@@ -920,6 +968,10 @@
       </p>
     {/if}
 
+    {#if sourceOmitted}
+      <p class="notice">This backup did not include the original PDF. You can study saved cards and read their text citations. Opening PDF pages or continuing page preparation requires a backup with the original PDF.</p>
+    {/if}
+
     {#if lastExclusion?.reviewerId === reviewer.id && excludedCards.some(item => item.id === lastExclusion?.cardId)}
       <div class="notice" role="status">
         Card excluded from practice.
@@ -954,13 +1006,13 @@
           <p role="status">{processingPage.get(reviewer.id) ?? 'Preparing on this device…'}</p>
         {:else if localUnfinished.length}
           <p>Local preparation has {localUnfinished.length} unfinished {localUnfinished.length === 1 ? 'page' : 'pages'}.</p>
-          <button class="button secondary compact" type="button" disabled={saveConflicts.has(reviewer.id)}
+          <button class="button secondary compact" type="button" disabled={sourceOmitted || saveConflicts.has(reviewer.id)}
             onclick={() => reviewer && runLocalPreparation(reviewer, localUnfinished)}>Retry local preparation</button>
         {:else}
           <p><strong>Local preparation complete.</strong> Glossary and table cards cover the supported lookups on these pages. Other concepts may need further study.</p>
           {#if !reviewer.enrichmentStarted}
             <p class="small muted">Enrichment sends selected text, source structure and saved study objectives to Cloudflare. Pages with graphics may send full-page images.</p>
-            <button class="button secondary compact" type="button" disabled={busy || ai !== 'ready' || saveConflicts.has(reviewer.id)}
+            <button class="button secondary compact" type="button" disabled={sourceOmitted || busy || ai !== 'ready' || saveConflicts.has(reviewer.id)}
               onclick={() => reviewer && runGeneration(reviewer, reviewer.selection)}>Enrich with AI</button>
           {:else if !busy && !failed.length && !pending.length}
             <p><strong>Enrichment complete.</strong></p>
@@ -998,7 +1050,7 @@
           {/if}
           <p class="muted small">Retrying sends extracted text and may send full images of unfinished pages with graphics to Cloudflare.
             {#if reviewer.enrichmentStarted} Saved study objectives help identify repeats.{:else} If the quiz pool is empty, one follow-up may send up to three saved cards and their text quotes.{/if}</p>
-          <button class="button secondary compact" type="button" disabled={ai === 'paused'} onclick={() => reviewer && runGeneration(reviewer, [...failed, ...pending].sort((a, b) => a - b))}>
+          <button class="button secondary compact" type="button" disabled={sourceOmitted || ai === 'paused'} onclick={() => reviewer && runGeneration(reviewer, [...failed, ...pending].sort((a, b) => a - b))}>
             {failed.length ? 'Retry failed pages' : 'Continue generation'}
           </button>
         {/if}
@@ -1036,7 +1088,7 @@
     {/if}
 
     {#if quizView}
-      <QuizPanel {reviewer} busy={busy || choiceGeneration.has(reviewer.id)} canGenerate={ai === 'ready' && !saveConflicts.has(reviewer.id)}
+      <QuizPanel {reviewer} busy={busy || choiceGeneration.has(reviewer.id)} canGenerate={!sourceOmitted && ai === 'ready' && !saveConflicts.has(reviewer.id)}
         generate={() => reviewer && generateMoreQuestions(reviewer.id)} create={quizView === 'create'} close={() => setQuizView(null)}
         update={apply => change(activeId, apply)} />
     {:else}
@@ -1155,6 +1207,19 @@
     {/if}
   {/if}
 </main>
+
+<dialog bind:this={restoreDialog} aria-labelledby="restore-title" oncancel={(event) => { if (restoreBusy) event.preventDefault(); }}>
+  <h2 id="restore-title">Restore backup</h2>
+  <p>Choose a local Reviewie backup to restore it as a separate reviewer.</p>
+  <form onsubmit={restoreBackup}>
+    <label class="backup-file">Backup file <input name="backup" type="file" accept=".json,application/json" required disabled={restoreBusy} /></label>
+    {#if restoreError}<p class="notice error" role="alert">{restoreError}</p>{/if}
+    <div class="actions">
+      <button class="button secondary" type="button" disabled={restoreBusy} onclick={() => restoreDialog.close()}>Cancel</button>
+      <button class="button primary" type="submit" disabled={restoreBusy}>{restoreBusy ? 'Restoring backup…' : 'Restore as new reviewer'}</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog bind:this={backupDialog} aria-labelledby="backup-title">
   <h2 id="backup-title">Export backup</h2>
