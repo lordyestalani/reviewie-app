@@ -2,7 +2,7 @@ import { record } from './contracts.ts';
 import { routeDemo } from './demo-routes.ts';
 import { feedbackInput, model, ProviderNotStartedError, providerUnavailable, type AiBinding } from './inference.ts';
 import { dailyNeuronLimit, type QuotaNamespace } from './quota.ts';
-import worker, { InsufficientAllowanceError, type Env } from './worker.ts';
+import worker, { InsufficientAllowanceError, ProviderTimeoutError, type Env } from './worker.ts';
 
 export { DemoQuota } from './quota.ts';
 
@@ -78,7 +78,7 @@ async function inferWithTimeout(ai: AiBinding, ...args: Parameters<AiBinding['ru
     return await Promise.race([
       ai.run(...args),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Workers AI timed out.')), providerTimeout);
+        timer = setTimeout(() => reject(new ProviderTimeoutError('Workers AI timed out.')), providerTimeout);
       }),
     ]);
   } finally {

@@ -4,9 +4,11 @@ import { type AiBinding, choiceFallbackInput, evidenceCheckInput, feedbackInput,
 export type Env = { AI?: AiBinding; QUIZ_GENERATION?: string };
 
 export class InsufficientAllowanceError extends ProviderNotStartedError {}
+export class ProviderTimeoutError extends Error {}
 
 function inferenceFailure(error: unknown) {
   if (error instanceof InsufficientAllowanceError) return 'allowance_insufficient';
+  if (error instanceof ProviderTimeoutError) return 'provider_timeout';
   return providerUnavailable(error) ? 'provider_unavailable' : 'provider_error';
 }
 

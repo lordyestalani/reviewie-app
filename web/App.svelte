@@ -62,6 +62,7 @@
   let last = $state('1');
   let uploadError = $state('');
   let generation = $state.raw(new Map<string, AbortController>());
+  let stoppedPreparation = $state.raw(new Set<string>());
   let choiceGeneration = $state.raw(new Map<string, AbortController>());
   let processingPage = $state.raw(new Map<string, string>());
   let lastExclusion = $state.raw<{ reviewerId: string; cardId: string } | null>(null);
@@ -303,6 +304,13 @@
     processingPage = next;
   }
 
+  function stopPreparation(id: string) {
+    const active = generation.get(id);
+    if (!active) return;
+    stoppedPreparation = setMember(stoppedPreparation, id, true);
+    active.abort();
+  }
+
   async function openSavedPdf(item: Reviewer) {
     const file = item.source.kind === 'pdf' ? item.source.file ?? await readPdfFile(item.id) : undefined;
     if (!file) throw new Error('The original PDF could not be opened from this browser.');
@@ -313,6 +321,7 @@
     const { id } = item;
     if (!item.localPages || generation.has(id) || removal.has(id) || !selection.length) return;
     const controller = new AbortController();
+    stoppedPreparation = setMember(stoppedPreparation, id, false);
     generation = new Map(generation).set(id, controller);
     try {
       pdf ??= await openSavedPdf(item);
@@ -346,6 +355,7 @@
     const { id } = item;
     const controller = new AbortController();
     const { signal } = controller;
+    stoppedPreparation = setMember(stoppedPreparation, id, false);
     generation = new Map(generation).set(id, controller);
     const enrichment = item.localPages !== undefined;
     const unsubmitted = new Set(selection);
@@ -876,6 +886,12 @@
           {/each}
         </ul>
       </details>
+    {/if}
+
+    {#if busy && generation.has(reviewer.id) && !stoppedPreparation.has(reviewer.id)}
+      <button class="button secondary compact" type="button" onclick={() => reviewer && stopPreparation(reviewer.id)}>Stop preparation</button>
+    {:else if stoppedPreparation.has(reviewer.id)}
+      <p class="notice" role="status">Preparation stopped. Saved pages are available. Continue when you’re ready. A request already sent may have used AI allowance.</p>
     {/if}
 
     {#if reviewer.localPages}

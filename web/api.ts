@@ -35,7 +35,7 @@ async function post(path: 'generate' | 'feedback', input: unknown, signal: Abort
     body: payload, signal,
   }).catch(() => {
     signal.throwIfAborted();
-    throw new NoResponseError('The browser received no response from the Worker. Check your connection before retrying.');
+    throw new NoResponseError('The browser received no response from the Worker. The request may still have reached it. Check your connection before retrying.');
   });
   const body = record(await response.json().catch(() => null));
   return { response, body };
@@ -43,7 +43,8 @@ async function post(path: 'generate' | 'feedback', input: unknown, signal: Abort
 
 function reason(value: unknown, stage?: unknown) {
   switch (value) {
-    case 'provider_unavailable': return 'AI is unavailable or the free allowance is exhausted.';
+    case 'provider_unavailable': return 'Workers AI is unavailable. Check the AI status before retrying, or review saved cards.';
+    case 'provider_timeout': return 'Workers AI did not return a result in time. The request may have used allowance. Retry only if you still need this page.';
     case 'allowance_insufficient': return 'The remaining demo AI allowance is too small for this operation. Try again after the daily reset.';
     case 'provider_error': return 'Workers AI could not process this request.';
     case 'invalid_model_output':

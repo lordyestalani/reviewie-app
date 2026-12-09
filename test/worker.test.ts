@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import worker, { type Env } from '../src/worker.ts';
+import worker, { ProviderTimeoutError, type Env } from '../src/worker.ts';
 
 // Two side-by-side boxes labeled Return desk and Sorting shelf, with a right-pointing arrow between them.
 const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAAAqAQAAAACli+t2AAABFUlEQVR42u2UsUoDQRRFz8ysJkrAFLaSlH5EinyCn+A3WGkjAza2/kFKW0u7BQu3sxOtVEitGwkkG3dzLTabUSKLkFJfNZzLe/cNdxgj6sqyjkwcjjuSJKWBuKgTzBe8EUi+nvffkaf18qxelv86yJL5FObMKzggYx7DM8dgcf3v7Sny9MPw7P7xfJh0q+DHcHRzNXofJg9gQZduNx8fVHJBVOy5043t8T5Yimvoktx5MmOMadM3noiinQAWd+uB3kXY2AFs0Su9vY8hH0BDklIXT8v756VsTjxRa1At28KcCTujFQNPWtabJKWdiSS9SpI+ViM5DP4/dI80CWS1e7M+kub/O/+F/GKW1S1RFkjTrPWvfQL7+4yDs/SfKgAAAABJRU5ErkJggg==';
@@ -640,4 +640,14 @@ test('reports missing provider, full-page failures, and invalid feedback', async
   ]);
   assert.equal(calls.length, 1);
   assert.equal((await post('feedback', { card: card(8, 'library loan', definition), answer: 'It lets you borrow a book.' })).status, 502);
+});
+
+
+test('reports an uncertain provider timeout without echoing provider content', async () => {
+  const { post } = fixture([new ProviderTimeoutError('private provider detail')]);
+  const response = await post('generate', { pages: [{ page: 8, text: definition }] });
+  const raw = await response.text();
+  assert.equal(response.status, 502);
+  assert.doesNotMatch(raw, /private provider detail/);
+  assert.deepEqual(JSON.parse(raw).failedPages, [{ page: 8, reason: 'provider_timeout' }]);
 });

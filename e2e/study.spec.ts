@@ -1091,3 +1091,32 @@ test('restores exact typed recall and saves the rated answer with the advanced c
   await expect(title(page, next.question)).toBeVisible();
   expect((await persisted(page))[0].history).toEqual(record.history);
 });
+
+
+test('stops an in-flight image request and explicitly resumes only unfinished pages', async ({ page }) => {
+  const hold = deferred<void>();
+  let waiting = true;
+  const { calls } = await mockWorker(page, { async generate(pages) {
+    if (waiting && pages[0].page === 2) {
+      waiting = false;
+      await hold.promise;
+    }
+    return generation(pages);
+  } });
+  await page.goto('/');
+  await createReviewer(page, 'Stopped preparation', 1, 3, [1, 2, 3]);
+  try {
+    await expect.poll(() => calls.generate.length).toBe(2);
+    await button(page, 'Stop preparation').click();
+    await expect(page.getByText(/Preparation stopped\. Saved pages/)).toBeVisible();
+    await expect(button(page, 'Continue generation')).toBeVisible();
+    expect((await persisted(page))[0]?.cards.map(card => card.page)).toEqual([1]);
+    expect(calls.generate).toHaveLength(2);
+  } finally { hold.resolve(); }
+  await page.reload();
+  await expect(page.getByText(/Page 2 · .*may have been sent/i)).toBeVisible();
+  await expect(page.getByText(/Page 3 · .*not been submitted/i)).toBeVisible();
+  await button(page, 'Continue generation').click();
+  await expect.poll(async () => (await persisted(page))[0]?.cards.length).toBe(3);
+  expect(calls.generate.map(group => group.map(item => item.page))).toEqual([[1], [2], [2], [3]]);
+});
