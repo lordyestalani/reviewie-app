@@ -168,3 +168,22 @@ test('restores source-free study and keeps existing records intact after invalid
   expect(calls.generate).toEqual([]);
   expect(calls.fallback).toEqual([]);
 });
+
+test('explains storage scope and distinguishes deleting a reviewer from deleting a backup', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await mockWorker(page, { available: false });
+  await page.goto('/');
+  await expect(page.getByText(/saved in this browser profile at this site address/)).toBeVisible();
+  await expect(page.getByText(/Anyone using this profile can open them. Clearing site data/)).toBeVisible();
+  await page.getByRole('button', { name: /Try a sample/ }).click();
+  await button(page, 'Export backup').click();
+  const download = page.waitForEvent('download');
+  await button(page, 'Download backup').click();
+  const bytes = await readFile(await (await download).path());
+  await button(page, 'Delete The butterfly life cycle').click();
+  await expect(page.getByText('Downloaded backup files stay wherever you saved them.')).toBeVisible();
+  await button(page, 'Delete reviewer').click();
+  await expect(page.getByText('Reviewers you create will appear here.')).toBeVisible();
+  await restore(page, { name: 'reviewie-backup.json', mimeType: 'application/json', buffer: bytes });
+  await expect(page.getByRole('heading', { name: 'The butterfly life cycle (restored)' })).toBeVisible();
+});

@@ -63,6 +63,14 @@ The owner shares the unlisted demo on request with interested students, develope
 
 The local app uses the operator's own free Cloudflare allowance. Vite serves the Svelte interface during local development and forwards `/api` requests to the local Wrangler Worker.
 
+## Local storage and backups
+
+Reviewie saves PDFs, cards, corrections, typed answers, and progress in the current browser profile at this site address. Switching profiles or addresses opens a separate library. Clearing site data or automatic browser cleanup can erase the library. Anyone who shares the profile can open the saved reviewers.
+
+1. Open a reviewer, wait for its changes to save, and choose **Export backup**. Select **Include the original PDF** if you want to open cited pages or continue PDF preparation after restoring. The PDF is optional and the backup file is unencrypted.
+2. Choose **Download backup** and keep the file somewhere you control. **Delete** in Reviewie only removes the browser copy. It leaves any downloaded backups on disk.
+3. In **Your reviewers**, choose **Restore backup**, select the file, and choose **Restore as new reviewer**. You can restore it in another browser profile or at another Reviewie address. A backup without the PDF still restores saved cards, text citations, and study progress.
+
 ## How it works
 
 ```mermaid

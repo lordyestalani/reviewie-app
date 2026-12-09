@@ -724,7 +724,7 @@
   }
 
   function canExportBackup(id: string) {
-    return persisted.has(id) && !writing.has(id) && !saveErrors.has(id) && !saveConflicts.has(id) && !removal.has(id);
+    return !writing.has(id) && persisted.has(id) && !saveErrors.has(id) && !saveConflicts.has(id) && !removal.has(id);
   }
 
   async function exportBackup(event: SubmitEvent) {
@@ -913,7 +913,7 @@
         <h2 id="library-title">Your reviewers</h2>
         <button class="button secondary compact" type="button" onclick={() => { restoreError = ''; restoreDialog.showModal(); }}>Restore backup</button>
       </div>
-      <p class="muted small">Stored on this device</p>
+      <p class="muted small">PDFs and study progress, including typed answers, are saved in this browser profile at this site address. Anyone using this profile can open them. Clearing site data or automatic browser cleanup can erase them. Open a reviewer to export a backup.</p>
       {#if reviewers.length}
         <ul class="reviewer-list">
           {#each reviewers as saved (saved.id)}
@@ -1254,6 +1254,7 @@
 <dialog bind:this={deleteDialog} oncancel={cancelDelete} aria-labelledby="delete-title">
   <h2 id="delete-title">Delete reviewer</h2>
   {#if deleteTarget}<p>Delete <strong>{deleteTarget.title}</strong> and remove its PDF, cards, edits, and study history from this browser?</p>{/if}
+  <p>Downloaded backup files stay wherever you saved them.</p>
   {#if deleteError}<p class="notice error" role="alert">{deleteError}</p>{/if}
   <div class="actions">
     <button class="button secondary" type="button" disabled={deleting} onclick={() => cancelDelete()}>Cancel</button>
