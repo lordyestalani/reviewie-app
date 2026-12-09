@@ -252,6 +252,12 @@ test('starts without AI, uses all self-ratings, resumes the saved order, and com
   await rateSelf(page, 'Missed it');
   await expect(complete(page)).toBeVisible();
   await button(page, 'Retry missed cards').click();
+  await expect.poll(async () => (await persisted(page))[0]?.round?.completed).toBe(0);
+  const retryQueue = (await persisted(page))[0].round!.queue;
+  expect(retryQueue.length).toBeGreaterThan(0);
+  await page.reload();
+  await expect(title(page, sampleTitle)).toBeVisible();
+  expect((await persisted(page))[0].round?.queue).toEqual(retryQueue);
   await finishRound(page);
   expect(calls.feedback).toHaveLength(0);
   expect(calls.generate).toHaveLength(0);
@@ -330,11 +336,19 @@ test('sends exactly pages 8–12 and retries a failed page without overwriting c
   await finishRound(page);
   await button(page, 'Start review').click();
   await expect.poll(async () => (await persisted(page))[0].round?.queue.length).toBeGreaterThan(0);
-  expect((await persisted(page))[0].round?.queue).not.toContain(excluded.id);
+  const quickQueue = (await persisted(page))[0].round!.queue;
+  expect(quickQueue).not.toContain(excluded.id);
+  await page.reload();
+  await expect(title(page, 'Synthetic handout')).toBeVisible();
+  expect((await persisted(page))[0].round?.queue).toEqual(quickQueue);
   await finishRound(page);
   await button(page, 'Practice all').click();
   await expect.poll(async () => (await persisted(page))[0].round?.queue.length).toBe(5);
-  expect((await persisted(page))[0].round?.queue).not.toContain(excluded.id);
+  const allQueue = (await persisted(page))[0].round!.queue;
+  expect(allQueue).not.toContain(excluded.id);
+  await page.reload();
+  await expect(title(page, 'Synthetic handout')).toBeVisible();
+  expect((await persisted(page))[0].round?.queue).toEqual(allQueue);
 });
 
 test('explains when every candidate failed the source check and retries that page in place', async ({ page }) => {

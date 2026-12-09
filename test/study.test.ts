@@ -211,3 +211,38 @@ test('quick review prioritizes difficult cards and resumes the same order, and p
   const all = startRound(saved, 'all');
   assert.deepEqual(all.round?.queue, initial.cards.slice(0, 19).map(card => card.id));
 });
+
+test('quick review reserves slots for unseen cards even when difficult cards fill the backlog', () => {
+  let reviewer = makeReviewer('Mixed history', sample, [1], Array.from({ length: 20 }, (_, i) => makeCard(i + 1)));
+  const difficult = reviewer.cards.slice(0, 9).map(card => card.id);
+  const unseen = reviewer.cards.slice(9, 19).map(card => card.id);
+  const familiar = reviewer.cards[19].id;
+  reviewer.history = [...difficult.map((cardId, i) => ({ cardId, at: i + 1, rating: 'missed' as const })),
+    { cardId: familiar, at: 10, rating: 'understood' }];
+  const seen = new Set<string>();
+  let at = 11;
+  for (let round = 0; round < 4; round++) {
+    reviewer = startRound(reviewer, 'quick', () => 0.5);
+    const queue = reviewer.round!.queue;
+    assert.equal(new Set(queue).size, 10);
+    if (!round) assert.deepEqual(queue, [...difficult.slice(0, 6), ...unseen.slice(0, 3), familiar]);
+    for (const id of queue) if (unseen.includes(id)) seen.add(id);
+    while (reviewer.round?.queue.length) {
+      const card = currentCard(reviewer)!;
+      reviewer = rateCard(reviewer, card.id, card.revision, difficult.includes(card.id) ? 'missed' : 'understood', at++);
+    }
+  }
+  assert.equal(seen.size, 10);
+});
+
+test('quick review redistributes unused slots in small and single-category pools', () => {
+  for (const count of [0, 2, 12]) {
+    for (const rating of [undefined, 'missed', 'understood'] as const) {
+      const reviewer = makeReviewer('Available cards', sample, [1], Array.from({ length: count }, (_, i) => makeCard(i + 1)));
+      if (count) reviewer.cards[0].excluded = true;
+      if (rating) reviewer.history = reviewer.cards.map((card, i) => ({ cardId: card.id, at: i, rating }));
+      const queue = startRound(reviewer, 'quick', () => 0.5).round!.queue;
+      assert.deepEqual(queue, reviewer.cards.slice(1, 11).map(card => card.id));
+    }
+  }
+});

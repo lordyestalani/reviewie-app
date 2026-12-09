@@ -249,16 +249,18 @@ function quickOrder(eligible: StudyCard[], history: Attempt[], random: () => num
   ordered.sort((left, right) => (left.attempt?.at ?? 0) - (right.attempt?.at ?? 0) || left.tie - right.tie);
 
   const difficult = ordered.filter(({ attempt }) => attempt && attempt.rating !== 'understood');
-  const other = ordered.filter(({ attempt }) => !attempt || attempt.rating === 'understood');
-  const familiar = other.find(({ attempt }) => attempt?.rating === 'understood');
-  const limit = Math.min(ordered.length, quickLimit);
-  const difficultLimit = familiar && limit > 1 ? limit - 1 : limit;
-  const priority = difficult.slice(0, difficultLimit);
-  const remaining = other.slice(0, limit - priority.length);
-  if (familiar && remaining.length && !remaining.some(({ attempt }) => attempt?.rating === 'understood')) {
-    remaining[remaining.length - 1] = familiar;
+  const unseen = ordered.filter(({ attempt }) => !attempt);
+  const familiar = ordered.filter(({ attempt }) => attempt?.rating === 'understood');
+
+  const groups = [difficult, unseen, familiar];
+  const counts = groups.map((group, index) => Math.min(group.length, [6, 3, 1][index]));
+  let remaining = quickLimit - counts.reduce((total, count) => total + count, 0);
+  for (const [index, group] of groups.entries()) {
+    const extra = Math.min(remaining, group.length - counts[index]);
+    counts[index] += extra;
+    remaining -= extra;
   }
-  return [...priority, ...remaining].map(({ id }) => id);
+  return groups.flatMap((group, index) => group.slice(0, counts[index]).map(({ id }) => id));
 }
 
 export function startRound(reviewer: Reviewer, mode: ReviewMode = 'quick', random = Math.random): Reviewer {

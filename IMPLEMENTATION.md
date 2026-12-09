@@ -60,7 +60,7 @@ Test results should identify the model, handout and selected pages, expected con
 - **Rate an answer.** Try all three self-ratings with AI available and unavailable. They update the queue locally. Switch to typed feedback on the next card. A pending or repeated submission should advance the queue only once.
 - **Correct a mistake.** Override a partial or missed rating with **Mark as understood** and reload. Edit a reversed relationship and check that future feedback uses the corrected answer. Exclude a card and confirm it stays out of the resumed round, Quick review, and Practice all.
 - **Retry after a correction.** Retry a partially processed document after editing one card and excluding another. Preserve those choices and their source links when merging results. If a learner edits a card while feedback is pending, apply feedback only to the revision that was submitted.
-- **Repeat.** Given 20 saved cards with five difficult ones, prioritize those five and mix in familiar cards. Practice all includes all eligible cards. Preserve the order of an unfinished round on reload. The proposed tie-breaker favors the least recently practiced cards and shuffles ties once per new round.
+- **Repeat.** Given nine difficult, ten unseen and one familiar card, include six difficult, three unseen and one familiar in Quick review. Reach all ten unseen cards across completed rounds and fill unused slots from the remaining groups. Practice all includes all eligible cards. Preserve retry behavior and the order of an unfinished round on reload.
 
 ## 3–4. Verify the demo and handoff
 
