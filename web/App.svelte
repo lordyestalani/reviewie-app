@@ -589,6 +589,9 @@
     {/if}
 
     {#if !quizView}
+      <StudyView {reviewer} {card} {feedback} {ai} {answer} {eligible} bind:phase bind:showSource bind:edit bind:choiceEditor {editError}
+        answerError={feedbackController.answerError} answering={feedbackController.answering}
+        rewriting={feedbackController.rewriting} rewriteNotice={feedbackController.rewriteNotice} actions={studyActions} />
       {#key reviewer.id}
         <AddSourceCard {reviewer} save={card => store.change(reviewer!.id, item => addLearnerCard(item, card))} />
         <CardBrowser {reviewer} sourceAvailable={!sourceOmitted} conflicted={store.hasConflict(reviewer.id)}
@@ -601,9 +604,6 @@
           temporaryAnswer = '';
           store.change(activeId, item => setAnswerRetention(item, keep));
         }} />
-      <StudyView {reviewer} {card} {feedback} {ai} {answer} {eligible} bind:phase bind:showSource bind:edit bind:choiceEditor {editError}
-        answerError={feedbackController.answerError} answering={feedbackController.answering}
-        rewriting={feedbackController.rewriting} rewriteNotice={feedbackController.rewriteNotice} actions={studyActions} />
     {/if}
   {/if}
 </main>
