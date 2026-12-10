@@ -53,13 +53,14 @@ test('saves, studies, edits and backs up a question against its selected physica
   await page.getByRole('button', { name: 'Got it' }).click();
 
   await page.getByRole('button', { name: 'Enrich with AI' }).click();
-  await expect(page.getByRole('button', { name: 'Retry failed pages' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry failed pages' })).toBeVisible({ timeout: 15_000 });
   deny = false;
   await page.getByRole('button', { name: 'Retry failed pages' }).click();
   await expect(page.getByText('Enrichment complete.')).toBeVisible();
   expect(calls.generate.length).toBeGreaterThanOrEqual(2);
   expect(outgoing.every(body => !body.includes(original.concept) && !body.includes(original.expectedIdeas[0]))).toBe(true);
 
+  await expect(page.getByText('Review progress saved.', { exact: true })).toBeVisible();
   await page.reload();
   await page.getByText('Browse cards', { exact: true }).click();
   const row = page.getByRole('region', { name: 'Card browser' }).getByRole('listitem');

@@ -72,6 +72,7 @@ test('filtered practice survives reload and restores an unrelated regular draft'
   await browser.getByLabel('Search cards').fill(scoped.question);
   await browser.getByRole('button', { name: 'Practice matching cards' }).click();
   await expect(page.locator('#question-title')).toHaveText(scoped.question);
+  await expect(page.getByText('Review progress saved.', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.locator('#question-title')).toHaveText(scoped.question);
   await page.getByRole('button', { name: 'Return to regular practice' }).click();

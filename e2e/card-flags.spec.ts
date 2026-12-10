@@ -20,6 +20,7 @@ test('filters and removes a flagged question across reload without sending its f
   expect(calls.generate).toHaveLength(0);
   expect(calls.fallback).toHaveLength(0);
   expect(calls.feedback).toHaveLength(0);
+  await expect(page.getByText('Review progress saved.', { exact: true })).toBeVisible();
   await page.reload();
   await open();
   await browser.getByLabel('Flag filter', { exact: true }).selectOption('any');
@@ -35,6 +36,7 @@ test('filters and removes a flagged question across reload without sending its f
   await flag.selectOption('');
   await expect(browser.getByRole('status')).toHaveText('No cards match these filters.');
   expect(calls.feedback).toHaveLength(1);
+  await expect(page.getByText('Review progress saved.', { exact: true })).toBeVisible();
   await page.reload();
   await open();
   await expect(flag).toHaveValue('');
