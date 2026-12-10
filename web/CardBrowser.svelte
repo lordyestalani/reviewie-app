@@ -18,7 +18,7 @@
   let edited = $state(false);
   let difficult = $state(false);
   let availability = $state('available');
-  const origins: Record<string, string> = { sample: 'Sample', 'local-template': 'Local preparation', ai: 'AI', legacy: 'Earlier reviewer' };
+  const origins: Record<string, string> = { sample: 'Sample', 'local-template': 'Local preparation', ai: 'AI', learner: 'Learner-authored', legacy: 'Earlier reviewer' };
   const kinds = { text: 'Text', diagram: 'Diagram', arrow: 'Arrow' };
   const originOf = (card: StudyCard) => card.provenance ?? (reviewer.source.kind === 'sample' ? 'sample' : 'legacy');
 

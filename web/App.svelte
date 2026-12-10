@@ -7,6 +7,7 @@
   import { sampleCards, sampleTitle } from './sample';
   import ReviewerOverview from './ReviewerOverview.svelte';
   import CardBrowser from './CardBrowser.svelte';
+  import AddSourceCard from './AddSourceCard.svelte';
   import SourcePanel from './SourcePanel.svelte';
   import { quizPool } from './quiz';
   import QuizPanel from './QuizPanel.svelte';
@@ -19,7 +20,7 @@
   import { createFeedbackController } from './feedback-controller.svelte';
   import { createGenerationRunner } from './generation-runner.svelte';
   import {
-    currentCard, editCard, editChoice, excludeCard, restoreCard, makeReviewer,
+    addLearnerCard, currentCard, editCard, editChoice, excludeCard, restoreCard, makeReviewer,
     rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, startRound, startScopedPractice, returnToRegularPractice, type Reviewer, type StudyCard,
   } from './study';
 
@@ -585,6 +586,7 @@
 
     {#if !quizView}
       {#key reviewer.id}
+        <AddSourceCard {reviewer} save={card => store.change(reviewer!.id, item => addLearnerCard(item, card))} />
         <CardBrowser {reviewer} sourceAvailable={!sourceOmitted} conflicted={store.hasConflict(reviewer.id)}
           viewSource={card => revealSource(card.page, card)} practice={changePractice} returnToRegular={() => changePractice()} />
       {/key}

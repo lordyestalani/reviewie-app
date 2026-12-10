@@ -23,7 +23,7 @@ export type StudyCard = Card & {
   choiceRevision?: number;
   choiceAuthored?: boolean;
   choiceSource?: Pick<Card, 'page' | 'evidence'>;
-  provenance?: 'local-template' | 'ai';
+  provenance?: 'local-template' | 'ai' | 'learner';
   simplifiedExplanation?: string;
 };
 export type Attempt = { cardId: string; rating: Rating; at: number; recallRevision?: number; answer?: string };
@@ -94,7 +94,7 @@ export function cardsForChoiceGeneration(reviewer: Reviewer, manual: boolean) {
   type TextCard = StudyCard & { evidence: Extract<Evidence, { kind: 'text' }> };
   const attempted = choiceAttempts(reviewer);
   const contextSize = (card: TextCard) => Math.ceil(card.evidence.quote.length / 32);
-  const candidates = reviewer.cards.filter((card): card is TextCard => !card.excluded && !currentChoice(card)
+  const candidates = reviewer.cards.filter((card): card is TextCard => !card.excluded && card.provenance !== 'learner' && !currentChoice(card)
     && card.evidence.kind === 'text' && (manual || card.revision === 0)
     && (attempted[card.id]?.revision !== card.revision || (manual && attempted[card.id]?.stage === 'automatic'))
     && (reviewer.pageStates[card.page]?.status === 'complete'
@@ -129,6 +129,14 @@ export function makeReviewer(title: string, source: Source, selection: number[],
   };
 }
 
+export function addLearnerCard(reviewer: Reviewer, card: Card): Reviewer {
+  const valid = readCard({ ...card, choice: undefined });
+  if (!valid || !(reviewer.source.kind === 'sample' ? valid.page === 1 : reviewer.selection.includes(valid.page))) return reviewer;
+  const evidence = cardEvidenceKey(valid);
+  if (reviewer.cards.some(saved => saved.page === valid.page && cardEvidenceKey(saved) === evidence)) return reviewer;
+  return { ...reviewer, cards: [...reviewer.cards, toStudyCard(valid, undefined, 'learner')], updatedAt: Date.now() };
+}
+
 export function renameReviewer(reviewer: Reviewer, title: string): Reviewer {
   if (!title || title === reviewer.title) return reviewer;
   return { ...reviewer, title, updatedAt: Date.now() };
@@ -158,7 +166,7 @@ function originalClaims(card: StudyCard): { ideas: string[]; explanation: string
 }
 
 export function generationContext(cards: StudyCard[]): Card[] {
-  return cards.slice(-limits.priorIdeas).flatMap(card => {
+  return cards.filter(card => card.provenance !== 'learner').slice(-limits.priorIdeas).flatMap(card => {
     const claims = originalClaims(card);
     return claims ? [{ ...card, expectedIdeas: claims.ideas }] : [];
   });
@@ -187,7 +195,14 @@ export function mergePageResults(reviewer: Reviewer, pages: PageResult[], cards:
   const knownEvidence = new Map<string, number>();
   const legacyEvidence = new Map<string, number>();
   const localObjectives = new Map<string, number>();
+  const learnerEvidence = new Map<string, number>();
   for (const [index, card] of reviewer.cards.entries()) {
+    if (card.provenance === 'learner') {
+      learnerEvidence.set(card.page + ':' + cardEvidenceKey(card), index);
+      const original = originalClaims(card);
+      if (original) learnerEvidence.set(card.page + ':' + cardEvidenceKey(card, original.ideas, original.explanation), index);
+      continue;
+    }
     knownContent.set((card.revision && card.generationFingerprint) || cardContentKey(card), index);
     const claims = originalClaims(card);
     if (!claims) continue;
@@ -202,7 +217,7 @@ export function mergePageResults(reviewer: Reviewer, pages: PageResult[], cards:
     const fingerprint = cardContentKey(card);
     const evidence = cardEvidenceKey(card);
     const objective = provenance === 'ai' && textObjectiveKey(card);
-    const existing = knownContent.get(fingerprint) ?? knownEvidence.get(evidence)
+    const existing = learnerEvidence.get(card.page + ':' + evidence) ?? knownContent.get(fingerprint) ?? knownEvidence.get(evidence)
       ?? (objective ? localObjectives.get(objective) : undefined)
       ?? (legacyEvidence.size ? legacyEvidence.get(cardEvidenceKey(card, card.expectedIdeas, null)) : undefined);
     const tally = pageStates[card.page].outcome;
@@ -215,7 +230,7 @@ export function mergePageResults(reviewer: Reviewer, pages: PageResult[], cards:
     } else {
       const saved = merged[existing];
       const choice = readChoice(card.choice);
-      if (!choice) continue;
+      if (!choice || saved.provenance === 'learner') continue;
       if (saved.choice || saved.revision !== 0 || saved.excluded) {
         const state = pageStates[card.page];
         const counts = state?.choices;

@@ -36,6 +36,8 @@ Use layout-aware extraction for consistently aligned text rows and columns. Keep
 
 On enrichment of a selection of two to forty pages, the browser can omit matching small filled corner squares on readable pages. It checks graphic identity, position, nearby text, and other drawings before omitting an image. Meaningful figures, diagram-only pages and uncertain graphics use full-page renders. The original PDF remains available at every citation.
 
+A learner can write a question, expected ideas and explanation against a quote on a selected physical page. Reviewie checks for the quote locally and labels the result **Learner-authored**. Enrichment keeps the learner's original and edited card and omits its rubric from generation context.
+
 ### Accuracy and card corrections
 
 Before adding a card to practice, require supporting evidence from its cited page. Local templates preserve the exact definition or cell value and show the column heading separately from the row quote. An independent model call checks AI-proposed questions, explanations, and expected ideas against the cited text or page image. For a diagram question, the figure must show the relationship the expected answer describes. Skip a proposed question when its answer depends on guessing. The same verification pass judges an AI-proposed choice separately from its ordinary card. Keep a valid ordinary card when its choice is rejected. The hosted Worker reserves from the same shared daily allowance for generation, verification, and follow-up calls. The source view provides zoom and selectable page text when the PDF includes it, so learners can check the evidence.

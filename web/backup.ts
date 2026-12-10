@@ -50,7 +50,7 @@ function validReviewer(value: unknown): value is Reviewer {
       && optional(card.choiceAuthored, value => typeof value === 'boolean')
       && optional(card.generationFingerprint, value => boundedText(value, 24_000))
       && optional(card.simplifiedExplanation, value => boundedText(value, 2_000))
-      && optional(card.provenance, value => value === 'local-template' || value === 'ai'))) return false;
+      && optional(card.provenance, value => value === 'local-template' || value === 'ai' || value === 'learner'))) return false;
     const choiceSource = record(card.choiceSource);
     return card.choiceSource === undefined || Boolean(choiceSource && page(choiceSource.page)
       && supportedCard({ ...card, page: choiceSource.page, evidence: choiceSource.evidence }));

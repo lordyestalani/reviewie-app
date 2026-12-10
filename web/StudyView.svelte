@@ -33,6 +33,7 @@
         {#if reviewer.round}<span class="progress-text">{reviewer.round.completed} of {reviewer.round.total} attempts</span>{/if}
       </div>
       {#if reviewer.round}<progress max={Math.max(1, reviewer.round.total)} value={reviewer.round.completed} aria-label="Round progress"></progress>{/if}
+      {#if card.provenance === 'learner'}<p class="small muted">Learner-authored</p>{/if}
       <h2 id="question-title" tabindex="-1">{card.question}</h2>
       {#if feedback}
         <div class="feedback" role="status">
