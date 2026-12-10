@@ -1,13 +1,14 @@
 <script lang="ts">
-  import { baseCardEdited, latestRecallAttempts, type Reviewer, type StudyCard } from './study';
+  import { baseCardEdited, latestRecallAttempts, questionFlags, type QuestionFlag, type Reviewer, type StudyCard } from './study';
 
-  let { reviewer, viewSource, sourceAvailable, conflicted, practice, returnToRegular }: {
+  let { reviewer, viewSource, sourceAvailable, conflicted, practice, returnToRegular, setFlag }: {
     reviewer: Reviewer;
     viewSource: (card: StudyCard) => void;
     sourceAvailable: boolean;
     conflicted: boolean;
     practice: (ids: string[]) => void;
     returnToRegular: () => void;
+    setFlag: (id: string, flag?: QuestionFlag) => void;
   } = $props();
 
   let query = $state('');
@@ -17,6 +18,7 @@
   let origin = $state('');
   let edited = $state(false);
   let difficult = $state(false);
+  let selectedFlag = $state('');
   let availability = $state('available');
   const origins: Record<string, string> = { sample: 'Sample', 'local-template': 'Local preparation', ai: 'AI', learner: 'Learner-authored', legacy: 'Earlier reviewer' };
   const kinds = { text: 'Text', diagram: 'Diagram', arrow: 'Arrow' };
@@ -30,6 +32,7 @@
     const rating = attempts.get(card.id)?.rating;
     return (!physicalPage || card.page === Number(physicalPage)) && (!topic || card.concept === topic)
       && (!kind || card.evidence.kind === kind) && (!origin || originOf(card) === origin)
+      && (!selectedFlag || (selectedFlag === 'any' ? card.flag !== undefined : card.flag === selectedFlag))
       && (!edited || baseCardEdited(card) || card.choiceAuthored)
       && (!difficult || (rating && rating !== 'understood'))
       && (availability === 'all' || card.excluded === (availability === 'excluded'))
@@ -72,6 +75,13 @@
           {#each Object.entries(origins) as [value, label]}<option {value}>{label}</option>{/each}
         </select>
       </label>
+      <label class="field">Flag filter
+        <select aria-label="Flag filter" bind:value={selectedFlag}>
+          <option value="">All flags</option>
+          <option value="any">Flagged cards</option>
+          {#each Object.entries(questionFlags) as [value, label]}<option {value}>{label}</option>{/each}
+        </select>
+      </label>
       <label class="field">Availability
         <select bind:value={availability}>
           <option value="available">Available</option>
@@ -96,8 +106,17 @@
             <p>{card.question}</p>
             <p class="small muted">Page {card.page} · {kinds[card.evidence.kind]} · {origins[originOf(card)]}{card.excluded ? ' · Excluded' : ''}</p>
           </div>
-          <button class="button secondary compact" type="button" disabled={!sourceAvailable}
-            aria-label={'Open source for ' + card.question} onclick={() => viewSource(card)}>Open source</button>
+          <div class="actions card-controls">
+            <label class="field flag-field">Flag
+              <select aria-label={'Flag for ' + card.question} disabled={conflicted} value={card.flag ?? ''}
+                onchange={event => setFlag(card.id, (event.currentTarget.value || undefined) as QuestionFlag | undefined)}>
+                <option value="">No flag</option>
+                {#each Object.entries(questionFlags) as [value, label]}<option {value}>{label}</option>{/each}
+              </select>
+            </label>
+            <button class="button secondary compact" type="button" disabled={!sourceAvailable}
+              aria-label={'Open source for ' + card.question} onclick={() => viewSource(card)}>Open source</button>
+          </div>
         </li>
       {/each}
     </ul>
@@ -106,5 +125,7 @@
 
 <style>
   .browser-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 0.75rem; margin: 0.75rem 0; }
+  .card-controls { align-items: end; }
+  .flag-field { margin: 0; }
   select, input[type=search] { min-width: 0; width: 100%; }
 </style>

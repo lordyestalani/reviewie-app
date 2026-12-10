@@ -24,7 +24,7 @@ Reviewie is a planned nonprofit study tool for learners who already have a reada
 
 The reviewer overview links to the saved round, practice, exam setup, source and management. Its recall counts use the current rubric, with quiz eligibility shown separately.
 
-The card browser filters saved questions by search text, topic, physical page, evidence type, origin, edits, exclusion and recall difficulty. Filtered practice keeps the regular round and its draft available under **Return to regular practice**.
+The card browser filters saved questions by search text, topic, physical page, evidence type, origin, edits, exclusion and recall difficulty. Filtered practice keeps the regular round and its draft available under **Return to regular practice**. Question flags are saved locally, can be removed, and are available as a card browser filter.
 
 **Review due cards** builds a saved round locally from current recall ratings and unseen questions. [Calendar review policy](docs/plans/calendar-review.md)
 

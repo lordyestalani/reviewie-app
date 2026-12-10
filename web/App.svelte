@@ -22,7 +22,7 @@
   import { createGenerationRunner } from './generation-runner.svelte';
   import {
     addLearnerCard, currentCard, editCard, editChoice, excludeCard, restoreCard, makeReviewer,
-    rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, setAnswerRetention, startRound, startScopedPractice, returnToRegularPractice, type ReviewMode, type Reviewer, type StudyCard,
+    rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, setAnswerRetention, setQuestionFlag, startRound, startScopedPractice, returnToRegularPractice, type ReviewMode, type Reviewer, type StudyCard,
   } from './study';
 
   type Rating = Feedback['rating'];
@@ -592,7 +592,8 @@
       {#key reviewer.id}
         <AddSourceCard {reviewer} save={card => store.change(reviewer!.id, item => addLearnerCard(item, card))} />
         <CardBrowser {reviewer} sourceAvailable={!sourceOmitted} conflicted={store.hasConflict(reviewer.id)}
-          viewSource={card => revealSource(card.page, card)} practice={changePractice} returnToRegular={() => changePractice()} />
+          viewSource={card => revealSource(card.page, card)} practice={changePractice} returnToRegular={() => changePractice()}
+          setFlag={(id, flag) => store.change(activeId, item => setQuestionFlag(item, id, flag))} />
       {/key}
       <StudyProgress {reviewer} sourceAvailable={!sourceOmitted} conflicted={store.hasConflict(reviewer.id)}
         viewSource={card => revealSource(card.page, card)}

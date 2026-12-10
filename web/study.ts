@@ -15,6 +15,12 @@ export type PageState = { status: 'pending' | 'complete' | 'failed'; reason?: st
   retryCandidates?: Card[]; outcome?: PageOutcome };
 export type PageResult = PageState & { page: number };
 export type SectionCheckpoint = Pick<PageState, 'status' | 'reason' | 'retryCandidates' | 'choices'> & { duplicates?: number };
+export const questionFlags = {
+  incorrect: 'Incorrect', ambiguous: 'Ambiguous', easy: 'Too easy',
+  incomplete: 'Incomplete', duplicate: 'Duplicate', wording: 'Poorly worded',
+} as const;
+export type QuestionFlag = keyof typeof questionFlags;
+
 export type StudyCard = Card & {
   id: string;
   revision: number;
@@ -26,6 +32,7 @@ export type StudyCard = Card & {
   choiceSource?: Pick<Card, 'page' | 'evidence'>;
   provenance?: 'local-template' | 'ai' | 'learner';
   simplifiedExplanation?: string;
+  flag?: QuestionFlag;
 };
 export type Attempt = {
   cardId: string; rating: Rating; at: number; recallRevision?: number; answer?: string;
@@ -469,6 +476,13 @@ export function excludeCard(reviewer: Reviewer, cardId: string): Reviewer {
     parkedPractice: updateParkedPractice(reviewer, cardId, removeFromRound),
     cards: reviewer.cards.map(card => card.id === cardId ? { ...card, excluded: true } : card),
   };
+}
+
+export function setQuestionFlag(reviewer: Reviewer, id: string, flag?: QuestionFlag): Reviewer {
+  const card = reviewer.cards.find(item => item.id === id);
+  if (!card || card.flag === flag) return reviewer;
+  return { ...reviewer, updatedAt: Date.now(),
+    cards: reviewer.cards.map(item => item.id === id ? { ...item, flag } : item) };
 }
 
 export function restoreCard(reviewer: Reviewer, cardId: string): Reviewer {

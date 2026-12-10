@@ -1,5 +1,5 @@
 import { boundedText, limits, readCard, readChoice, record } from '../src/contracts.ts';
-import { withoutTypedAnswers, type Reviewer } from './study.ts';
+import { questionFlags, withoutTypedAnswers, type Reviewer } from './study.ts';
 
 export const maxBackupBytes = 48 * 1024 * 1024;
 export const maxBackupPdfBytes = 24 * 1024 * 1024;
@@ -50,6 +50,7 @@ function validReviewer(value: unknown): value is Reviewer {
       && optional(card.choiceAuthored, value => typeof value === 'boolean')
       && optional(card.generationFingerprint, value => boundedText(value, 24_000))
       && optional(card.simplifiedExplanation, value => boundedText(value, 2_000))
+      && optional(card.flag, flag => typeof flag === 'string' && Object.hasOwn(questionFlags, flag))
       && optional(card.provenance, value => value === 'local-template' || value === 'ai' || value === 'learner'))) return false;
     const choiceSource = record(card.choiceSource);
     return card.choiceSource === undefined || Boolean(choiceSource && page(choiceSource.page)
