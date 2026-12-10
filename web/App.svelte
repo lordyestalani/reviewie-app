@@ -2,7 +2,7 @@
   import { limits } from '../src/contracts.ts';
   import { BackupError, createBackup, readBackup } from './backup';
   import { onMount } from 'svelte';
-  import { checkAiConnection, FeedbackUnavailableError, getFeedback, simplifyExplanation, type AiStatus, type Feedback } from './api';
+  import { checkAiConnection, type AiStatus, type Feedback } from './api';
   import { openPdf, parseRange, type PdfDocument } from './pdf';
   import { sampleCards, sampleDiagram, sampleDiagramAlt, sampleTitle } from './sample';
   import ChoiceEditor from './ChoiceEditor.svelte';
@@ -10,10 +10,11 @@
   import SourcePanel from './SourcePanel.svelte';
   import { ReviewerConflictError } from './storage';
   import { createReviewerStore } from './reviewer-store.svelte';
+  import { createFeedbackController } from './feedback-controller.svelte';
   import { createGenerationRunner } from './generation-runner.svelte';
   import {
-    baseCardEdited, currentCard, currentChoice, editCard, editChoice, excludeCard, restoreCard, makeReviewer, markUnderstood,
-    rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, saveSimplification, startRound, type Reviewer, type StudyCard,
+    baseCardEdited, currentCard, editCard, editChoice, excludeCard, restoreCard, makeReviewer,
+    rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, startRound, type Reviewer, type StudyCard,
   } from './study';
 
   type Rating = Feedback['rating'];
@@ -33,12 +34,16 @@
   let activeId = $state('');
   let reviewer = $derived(reviewers.find(item => item.id === activeId));
   let nextCard = $derived(reviewer && currentCard(reviewer));
-  let feedback = $state.raw<{ card: StudyCard; result: Feedback } | null>(null);
+  const feedbackController = createFeedbackController(store, id => activeId === id, () => ai === 'ready',
+    signal => void refreshAi(signal), signal => {
+      ai = 'unavailable';
+      void refreshAi(signal, true);
+    });
+  let feedback = $derived(feedbackController.current);
   let card = $derived(feedback ? reviewer?.cards.find(item => item.id === feedback?.card.id) : nextCard);
   let phase = $state<'learn' | 'recall' | 'self'>('learn');
   let showSource = $state(false);
   let answer = $derived(reviewer ? currentRecallDraft(reviewer) : '');
-  let answerError = $state('');
   let edit = $state<{ id: string; question: string; explanation: string; ideas: string } | null>(null);
   let editError = $state('');
   let choiceEditor = $state.raw<StudyCard | null>(null);
@@ -69,9 +74,6 @@
   let restoreBusy = $state(false);
   let restoreError = $state('');
   let sourceOmitted = $derived(reviewer?.source.kind === 'pdf' && reviewer.source.attachmentOmitted === true);
-  let pendingAnswer = $state.raw<AbortController | null>(null);
-  let pendingRewrite = $state.raw<AbortController | null>(null);
-  let rewriteNotice = $state('');
   let renameDialog: HTMLDialogElement;
   let renameId = '';
   let nameDraft = $state('');
@@ -121,15 +123,9 @@
   }
 
   function resetCard() {
-    pendingAnswer?.abort();
-    pendingAnswer = null;
-    pendingRewrite?.abort();
-    pendingRewrite = null;
-    rewriteNotice = '';
+    feedbackController.reset();
     phase = 'learn';
-    feedback = null;
     showSource = false;
-    answerError = '';
     edit = null;
     editError = '';
     choiceEditor = null;
@@ -138,10 +134,8 @@
   function setQuizView(view: typeof quizView) {
     quizView = view;
     if (view) {
-      pendingAnswer?.abort();
-      pendingAnswer = null;
-      pendingRewrite?.abort();
-      pendingRewrite = null;
+      feedbackController.cancelAnswer();
+      feedbackController.cancelRewrite();
     }
     if (view === 'create' && ai !== 'ready') void refreshAi();
     try {
@@ -235,32 +229,12 @@
     else void runner.runGeneration(item, pages, pdf);
   }
 
-  async function requestSimplification(item: Reviewer, card: StudyCard) {
-    if (pendingRewrite || ai !== 'ready') return;
-    const controller = new AbortController();
-    const revision = recallRevision(card);
-    pendingRewrite = controller;
-    rewriteNotice = '';
-    try {
-      const explanation = await simplifyExplanation(card, controller.signal);
-      controller.signal.throwIfAborted();
-      if (explanation) store.change(item.id, current => saveSimplification(current, card.id, revision, explanation));
-      else rewriteNotice = 'The simpler version did not pass the source check.';
-    } catch (error) {
-      if (!controller.signal.aborted) rewriteNotice = error instanceof Error ? error.message : 'A simpler explanation could not be prepared.';
-    } finally {
-      if (pendingRewrite === controller) pendingRewrite = null;
-    }
-  }
-
   function start(mode: RoundMode) {
     if (reviewer && store.change(reviewer.id, item => startRound(item, mode))) resetCard();
   }
 
   function selfReview() {
-    pendingAnswer?.abort();
-    pendingAnswer = null;
-    answerError = '';
+    feedbackController.resetAnswer();
     phase = 'self';
   }
 
@@ -270,32 +244,9 @@
     if (store.change(reviewer.id, item => rateCard(item, card.id, recallRevision(card), rating))) resetCard();
   }
 
-  async function submitAnswer(event: SubmitEvent) {
+  function submitAnswer(event: SubmitEvent) {
     event.preventDefault();
-    if (!reviewer || !nextCard || pendingAnswer || !answer.trim()) return;
-    const id = reviewer.id;
-    const submitted = nextCard;
-    const submittedAnswer = answer;
-    const controller = new AbortController();
-    pendingAnswer = controller;
-    answerError = '';
-    try {
-      const result = await getFeedback(submitted, submittedAnswer.trim(), baseCardEdited(submitted), controller.signal);
-      if (controller.signal.aborted || activeId !== id || pendingAnswer !== controller) return;
-      if (store.change(id, item => rateCard(item, submitted.id, recallRevision(submitted), result.rating, undefined, submittedAnswer))) {
-        feedback = { card: submitted, result };
-        void refreshAi(controller.signal);
-      }
-    } catch (error) {
-      if (controller.signal.aborted || activeId !== id || pendingAnswer !== controller) return;
-      answerError = error instanceof Error ? error.message : 'Feedback is unavailable. You can self-review.';
-      if (error instanceof FeedbackUnavailableError) {
-        ai = 'unavailable';
-        void refreshAi(controller.signal, true);
-      } else void refreshAi(controller.signal);
-    } finally {
-      if (pendingAnswer === controller) pendingAnswer = null;
-    }
+    if (reviewer && nextCard) void feedbackController.submit(reviewer.id, nextCard, answer);
   }
 
   function openEditor() {
@@ -314,9 +265,7 @@
       return;
     }
     if (store.change(reviewer.id, item => editCard(item, id, { question, explanation, expectedIdeas }))) {
-      pendingAnswer?.abort();
-      pendingAnswer = null;
-      answerError = '';
+      feedbackController.resetAnswer();
       edit = null;
     }
   }
@@ -333,13 +282,6 @@
   function restore(cardId: string) {
     if (!reviewer || store.hasConflict(reviewer.id)) return;
     if (store.change(reviewer.id, item => restoreCard(item, cardId)) && lastExclusion?.cardId === cardId) lastExclusion = null;
-  }
-
-  function overrideRating() {
-    if (!reviewer || !feedback || feedback.result.rating === 'understood') return;
-    if (store.change(reviewer.id, item => markUnderstood(item, feedback!.card.id))) {
-      feedback = { ...feedback, result: { rating: 'understood', gotRight: 'Marked as understood.', correction: '' } };
-    }
   }
 
   async function restoreBackup(event: SubmitEvent) {
@@ -464,7 +406,7 @@
     try {
       await store.remove(id, () => {
         runner.abort(id);
-        if (activeId === id) pendingAnswer?.abort();
+        if (activeId === id) feedbackController.cancelAnswer();
       });
       if (activeId === id) navigate();
       deleteTarget = null;
@@ -772,11 +714,11 @@
               <p><strong>Simpler explanation</strong> {card.simplifiedExplanation}</p>
             {:else if card.provenance === 'local-template' && card.evidence.kind === 'text' && !card.evidence.header && !baseCardEdited(card) && ai === 'ready'}
               <p class="muted small" id="rewrite-disclosure">This sends the definition, question and evidence to Cloudflare.</p>
-              <button class="button quiet compact" type="button" aria-describedby="rewrite-disclosure" disabled={Boolean(pendingRewrite)}
-                onclick={() => reviewer && card && requestSimplification(reviewer, card)}>Explain more simply</button>
-              {#if pendingRewrite}<p role="status" class="muted small">Checking a simpler explanation…</p>{/if}
+              <button class="button quiet compact" type="button" aria-describedby="rewrite-disclosure" disabled={Boolean(feedbackController.rewriting)}
+                onclick={() => reviewer && card && feedbackController.simplify(reviewer, card)}>Explain more simply</button>
+              {#if feedbackController.rewriting}<p role="status" class="muted small">Checking a simpler explanation…</p>{/if}
             {/if}
-            {#if rewriteNotice}<p role="status" class="muted small">{rewriteNotice}</p>{/if}
+            {#if feedbackController.rewriteNotice}<p role="status" class="muted small">{feedbackController.rewriteNotice}</p>{/if}
             <div class="actions">
               <button class="button primary" type="button" onclick={() => { phase = 'recall'; }}>Recall</button>
               <button class="button secondary" type="button" onclick={selfReview}>Self-review</button>
@@ -791,16 +733,16 @@
             </div>
           {:else}
             <form onsubmit={submitAnswer}>
-              <label class="field">Answer <textarea value={answer} oninput={event => reviewer && store.change(reviewer.id, item => saveRecallDraft(item, event.currentTarget.value))} readonly={Boolean(pendingAnswer)} rows="4" maxlength={limits.answer} placeholder="Explain it in your own words…"></textarea></label>
-              {#if answerError}<p class="notice error" role="alert">{answerError}</p>{/if}
+              <label class="field">Answer <textarea value={answer} oninput={event => reviewer && store.change(reviewer.id, item => saveRecallDraft(item, event.currentTarget.value))} readonly={Boolean(feedbackController.answering)} rows="4" maxlength={limits.answer} placeholder="Explain it in your own words…"></textarea></label>
+              {#if feedbackController.answerError}<p class="notice error" role="alert">{feedbackController.answerError}</p>{/if}
               {#if ai === 'paused'}<p class="muted small">The demo’s AI allowance is paused. You can use Self-review.</p>
               {:else if ai === 'unavailable'}<p class="muted small">AI feedback is unavailable. Self-review works offline.</p>{/if}
               <p class="muted small">Typed answers are saved in this browser. Get feedback sends this answer and the card’s rubric and evidence to Cloudflare.</p>
               <div class="actions">
-                <button class="button primary" type="submit" disabled={Boolean(pendingAnswer) || !answer.trim() || ai === 'paused' || ai === 'unavailable'}>Get feedback</button>
+                <button class="button primary" type="submit" disabled={Boolean(feedbackController.answering) || !answer.trim() || ai === 'paused' || ai === 'unavailable'}>Get feedback</button>
                 <button class="button secondary" type="button" onclick={selfReview}>Self-review</button>
               </div>
-              {#if pendingAnswer}<p role="status" class="muted small">Getting feedback…</p>{/if}
+              {#if feedbackController.answering}<p role="status" class="muted small">Getting feedback…</p>{/if}
             </form>
           {/if}
           <div class="card-footer">
@@ -811,7 +753,7 @@
         <SourcePanel reviewerId={reviewer.id} source={reviewer.source} {card} expanded={showSource} close={() => { showSource = false; edit = null; choiceEditor = null; }}
           edit={() => { choiceEditor = null; openEditor(); }}
           editChoices={card.evidence.kind === 'text' ? () => { edit = null; choiceEditor = card ?? null; } : undefined}
-          editedEvidence={baseCardEdited(card)} mark={overrideRating} canMark={Boolean(feedback && feedback.result.rating !== 'understood')} />
+          editedEvidence={baseCardEdited(card)} mark={() => reviewer && feedbackController.override(reviewer.id)} canMark={Boolean(feedback && feedback.result.rating !== 'understood')} />
       </div>
 
       {#if choiceEditor && card.id === choiceEditor.id}

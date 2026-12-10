@@ -1123,3 +1123,28 @@ test('stops an in-flight image request and explicitly resumes only unfinished pa
   await expect.poll(async () => (await persisted(page))[0]?.cards.length).toBe(3);
   expect(calls.generate.map(group => group.map(item => item.page))).toEqual([[1], [2], [2], [3]]);
 });
+
+test('switching reviewers and returning keeps a pending answer from advancing the saved round', async ({ page }) => {
+  const delay = deferred<void>();
+  const { calls } = await mockWorker(page, { async feedback() {
+    await delay.promise;
+    return { body: { feedback: partialFeedback } };
+  } });
+  await page.goto('/');
+  await button(page, 'Try a sample').click();
+  const original = await page.locator('#question-title').textContent();
+  await enterRecall(page);
+  await page.getByLabel('Answer', { exact: true }).fill('An unfinished answer');
+  await button(page, 'Get feedback').click();
+  await expect.poll(() => calls.feedback.length).toBe(1);
+  await button(page, 'Reviewers').click();
+  await createReviewer(page, 'Another reviewer', 8, 8);
+  delay.resolve();
+  await button(page, 'Reviewers').click();
+  await openSaved(page, sampleTitle);
+  await expect(page.locator('#question-title')).toHaveText(original!);
+  await expect(page.getByText(partialFeedback.correction, { exact: true })).toHaveCount(0);
+  await enterRecall(page);
+  await expect(page.getByLabel('Answer', { exact: true })).toHaveValue('An unfinished answer');
+  expect((await persisted(page)).find(item => item.title === sampleTitle)?.history).toEqual([]);
+});
