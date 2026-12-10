@@ -21,11 +21,10 @@
   import { createGenerationRunner } from './generation-runner.svelte';
   import {
     addLearnerCard, currentCard, editCard, editChoice, excludeCard, restoreCard, makeReviewer,
-    rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, startRound, startScopedPractice, returnToRegularPractice, type Reviewer, type StudyCard,
+    rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, startRound, startScopedPractice, returnToRegularPractice, type ReviewMode, type Reviewer, type StudyCard,
   } from './study';
 
   type Rating = Feedback['rating'];
-  type RoundMode = 'quick' | 'all' | 'retry';
   const activeKey = 'reviewie-active';
   const quizViewKey = 'reviewie-quiz-view';
 
@@ -265,7 +264,7 @@
     else void runner.runGeneration(item, pages, pdf);
   }
 
-  function start(mode: RoundMode) {
+  function start(mode: ReviewMode) {
     if (reviewer && store.change(reviewer.id, item => startRound(item, mode))) resetCard();
   }
 

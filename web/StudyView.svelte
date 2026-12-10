@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { limits, type Choice } from '../src/contracts.ts';
   import type { AiStatus, Feedback } from './api';
-  import { baseCardEdited, type Rating, type Reviewer, type ReviewMode, type StudyCard } from './study';
+  import { baseCardEdited, reviewDue, type Rating, type Reviewer, type ReviewMode, type StudyCard } from './study';
   import ChoiceEditor from './ChoiceEditor.svelte';
   import SourcePanel from './SourcePanel.svelte';
 
@@ -23,6 +24,15 @@
       submitEdit: (event: SubmitEvent) => void; exclude: () => void; start: (mode: ReviewMode) => void;
     };
   } = $props();
+
+  let now = $state(Date.now());
+  let due = $derived(card ? undefined : reviewDue(reviewer, now));
+  onMount(() => {
+    const syncClock = () => { now = Date.now(); };
+    const interval = window.setInterval(syncClock, 15_000);
+    window.addEventListener('focus', syncClock);
+    return () => { window.clearInterval(interval); window.removeEventListener('focus', syncClock); };
+  });
 </script>
 
 {#if card}
@@ -121,8 +131,10 @@
       {#if eligible}<p class="muted">Quick review prioritizes difficult cards and brings back some familiar ones.</p>{/if}
     {/if}
     {#if eligible}
+      {#if due}<p class="small muted">{due.due} due · {due.unseen} unseen</p>{/if}
       <div class="actions">
         {#if reviewer.round?.retry.length}<button type="button" class="button primary" onclick={() => actions.start('retry')}>Retry missed cards</button>{/if}
+        <button type="button" class="button secondary" disabled={!due?.queue.length} onclick={() => actions.start('due')}>Review due cards</button>
         <button type="button" class="button primary" onclick={() => actions.start('quick')}>Start review</button>
         <button type="button" class="button secondary" onclick={() => actions.start('all')}>Practice all</button>
       </div>

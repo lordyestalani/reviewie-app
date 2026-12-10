@@ -1,8 +1,9 @@
 import { cardContentKey, cardEvidenceKey, limits, readCard, readChoice, type Card, type ChoiceDetails, type Evidence } from '../src/contracts.ts';
+import { dueRound } from './calendar-review.ts';
 import type { Quiz, QuizSignal } from './quiz.ts';
 
 export type Rating = 'missed' | 'partial' | 'understood';
-export type ReviewMode = 'quick' | 'all' | 'retry';
+export type ReviewMode = 'quick' | 'all' | 'retry' | 'due';
 export type Source = { kind: 'sample' } | { kind: 'pdf'; file?: Blob; pageCount: number; attachmentOmitted?: true };
 export type ChoiceCounts = { proposed: number; accepted: number; details?: ChoiceDetails };
 export type InferenceMetrics = {
@@ -297,8 +298,18 @@ function quickOrder(eligible: StudyCard[], history: Attempt[], random: () => num
   return groups.flatMap((group, index) => group.slice(0, counts[index]).map(({ id }) => id));
 }
 
-export function startRound(reviewer: Reviewer, mode: ReviewMode = 'quick', random = Math.random): Reviewer {
+export function reviewDue(reviewer: Reviewer, now = Date.now()) {
+  const scope = reviewer.parkedPractice && new Set(reviewer.parkedPractice.cardIds);
+  const scoped = scope ? { ...reviewer, cards: reviewer.cards.filter(card => scope.has(card.id)) } : reviewer;
+  return dueRound(scoped, matchesRecallRevision, now);
+}
+
+export function startRound(reviewer: Reviewer, mode: ReviewMode = 'quick', random = Math.random, now = Date.now()): Reviewer {
   if (reviewer.round?.queue.length) return reviewer;
+  if (mode === 'due') {
+    const { queue } = reviewDue(reviewer, now);
+    return queue.length ? { ...reviewer, updatedAt: now, round: { queue, retry: [], total: queue.length, completed: 0 } } : reviewer;
+  }
   const scope = reviewer.parkedPractice && new Set(reviewer.parkedPractice.cardIds);
   const eligible = reviewer.cards.filter(card => !card.excluded && (!scope || scope.has(card.id)));
   const eligibleIds = new Set(eligible.map(card => card.id));
@@ -307,7 +318,7 @@ export function startRound(reviewer: Reviewer, mode: ReviewMode = 'quick', rando
     : mode === 'all'
       ? [...eligibleIds]
       : reviewer.round?.retry.filter(id => eligibleIds.has(id)) ?? [];
-  return { ...reviewer, updatedAt: Date.now(), round: { queue, retry: [], total: queue.length, completed: 0 } };
+  return { ...reviewer, updatedAt: now, round: { queue, retry: [], total: queue.length, completed: 0 } };
 }
 
 export function startScopedPractice(reviewer: Reviewer, cardIds: string[]): Reviewer {
