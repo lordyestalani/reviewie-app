@@ -22,3 +22,9 @@ Measured against application revision 6d29428 on Windows 11 build 26200, Intel C
 | Constrained | 50 × 50 | 10,000 | 1,685 | 690 | 213.6 / 267.4 | 69.5 |
 
 Serialized fixture sizes were 25,350, 152,951, 511,352 and 2,841,830 bytes respectively. IndexedDB origin usage estimates were 77,824, 98,304, 180,224 and 475,136 bytes. The busiest reviewer held all 10,000 attempts. The observed heap snapshot includes browser app and test activity. Browser storage estimates and the heap snapshot are implementation-dependent. These figures describe one laptop and an emulated profile. Physical mobile performance, cold installation and large PDFs need separate measurement.
+
+## Storage decision
+
+Keep IndexedDB schema 4 and persist the original PDF separately. The 50-reviewer library still appeared in 418 ms at desktop p95 and 1,685 ms in the constrained profile. Opening its saved round took 139 ms and 690 ms. The largest write p95 was 79 ms on the laptop and 267 ms in the constrained run. At this scale, rewriting the busiest reviewer costs more than loading its library entry. Save progress already has a visible pending state and waits for the transaction before acknowledging the write.
+
+A lightweight library index with lazy loading is the first option to remeasure if startup becomes slow. It could reduce startup cloning. It would leave the cost of rewriting a large history. Splitting the history could help that write path and would add migration, deletion, conflict and backup complexity. Keep the current implementation while the measured workloads remain responsive. Establish device-specific latency budgets before adopting any migration, then compare the same workloads on actual constrained devices. The local backup format, source store and migration version stay compatible with this decision.
