@@ -1,0 +1,52 @@
+import { expect, test } from '@playwright/test';
+import { mockWorker, sampleTitle } from './fixtures.ts';
+
+test('overview resumes the saved round and opens source or exam while offline', async ({ page }) => {
+  await mockWorker(page, { available: false });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Try a sample/ }).click();
+  const question = await page.locator('#question-title').textContent();
+  await page.getByText('Reviewer overview', { exact: true }).click();
+  const overview = page.getByRole('region', { name: 'Reviewer overview' });
+  await expect(overview).toContainText('5 unseen');
+  await overview.getByRole('button', { name: 'Continue review' }).click();
+  await expect(page.locator('#question-title')).toHaveText(question!);
+  await overview.getByRole('button', { name: 'View source' }).click();
+  await expect(page.getByRole('dialog', { name: 'Reviewer source' })).toContainText('Source page 1');
+  await page.keyboard.press('Escape');
+  await overview.getByRole('button', { name: 'Set up mock exam' }).click();
+  await expect(page.getByRole('radio', { name: 'Mock exam' })).toBeChecked();
+  await page.getByRole('button', { name: 'Return to study' }).click();
+  await expect(page.locator('#question-title')).toHaveText(question!);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: sampleTitle })).toBeVisible();
+  await expect(page.locator('#question-title')).toHaveText(question!);
+});
+
+test('overview reflects empty and completed states and counts current recall revisions', async ({ page }) => {
+  const { makeReviewer, editCard, excludeCard, startRound, rateCard } = await import('../web/study.ts');
+  const { sampleCards } = await import('../web/sample.ts');
+  const { seedLearnerReviewers } = await import('./learner-fixtures.ts');
+  await mockWorker(page, { available: false });
+  await page.goto('/');
+  const empty = makeReviewer('Empty set', { kind: 'sample' }, []);
+  let completed = startRound(makeReviewer('Finished set', { kind: 'sample' }, [], sampleCards.slice(0, 3)), 'all', () => .9);
+  for (const id of completed.round!.queue) completed = rateCard(completed, id, 0, 'understood');
+  completed = editCard(completed, completed.cards[0].id, { ...completed.cards[0], question: 'Updated objective?' });
+  completed = excludeCard(completed, completed.cards[1].id);
+  await seedLearnerReviewers(page, [empty, completed]);
+  await page.reload();
+  await page.getByRole('button', { name: /^Empty set/ }).click();
+  await page.getByText('Reviewer overview', { exact: true }).click();
+  const overview = page.getByRole('region', { name: 'Reviewer overview' });
+  await expect(overview).toContainText('There are no study cards yet');
+  await expect(overview.getByRole('button', { name: 'Manage reviewer' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Reviewers' }).click();
+  await page.getByRole('button', { name: /^Finished set/ }).click();
+  await page.getByText('Reviewer overview', { exact: true }).click();
+  await expect(overview).toContainText('2 available · 1 unseen · 0 needs practice · 1 previously understood');
+  await expect(overview.getByRole('button', { name: 'Learn saved cards' })).toBeEnabled();
+  await page.reload();
+  await page.getByText('Reviewer overview', { exact: true }).click();
+  await expect(overview).toContainText('1 previously understood');
+});

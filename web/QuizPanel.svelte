@@ -5,8 +5,8 @@
   import { checkPractice, currentQuizItem, emptyQuizReason, moveQuiz, quizMissingStimulus, quizPool, quizScore, retryableItems, selectOption, startQuiz, submitExam, type QuizItem, type QuizMode } from './quiz';
   import { cardsForChoiceGeneration, type Reviewer } from './study';
 
-  let { reviewer, busy, canGenerate, generate, create, close, update }: {
-    reviewer: Reviewer; busy: boolean; canGenerate: boolean; generate: () => void; create: boolean; close: () => void;
+  let { reviewer, busy, canGenerate, generate, create, initialMode = 'practice', close, update }: {
+    reviewer: Reviewer; busy: boolean; canGenerate: boolean; generate: () => void; create: boolean; initialMode?: QuizMode; close: () => void;
     update: (apply: (current: Reviewer) => Reviewer) => boolean;
   } = $props();
 
@@ -14,7 +14,7 @@
   const figureAlt = 'Four circles form a clockwise loop: Egg at upper left, Caterpillar at upper right, Chrysalis at lower right, and an unlabeled circle at lower left. Each circle points to the next.';
   const maxDefault = 10;
   let setup = $state(untrack(() => create || !reviewer.quiz));
-  let mode = $state<QuizMode>('practice');
+  let mode = $state<QuizMode>(untrack(() => initialMode));
   let length = $state<number | undefined | null>(null);
   let error = $state('');
   let showSource = $state(false);

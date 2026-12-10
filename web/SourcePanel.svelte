@@ -5,7 +5,7 @@
   import type { Reviewer, StudyCard } from './study';
 
   let { reviewerId, source, card, expanded, showTextQuote = true, close, edit, editChoices, mark, canMark, editedEvidence }: {
-    reviewerId: string; source: Reviewer['source']; card: Pick<StudyCard, 'page' | 'evidence'>; expanded: boolean;
+    reviewerId: string; source: Reviewer['source']; card: Pick<StudyCard, 'page'> & Partial<Pick<StudyCard, 'evidence'>>; expanded: boolean;
     showTextQuote?: boolean; close: () => void; edit?: () => void; editChoices?: () => void; mark?: () => void;
     canMark?: boolean; editedEvidence?: boolean;
   } = $props();
@@ -15,7 +15,7 @@
   let openError = $state('');
   let pageError = $state('');
   let zoom = $state(100);
-  let showImage = $derived(expanded || card.evidence.kind !== 'text');
+  let showImage = $derived(expanded || card.evidence?.kind !== 'text');
   let sourceError = $derived(openError || pageError);
 
   $effect(() => {
@@ -99,16 +99,16 @@
     {/if}
 
     {#if expanded}
-      {#if card.evidence.kind === 'text'}
+      {#if card.evidence?.kind === 'text'}
         {#if showTextQuote}
           {#if card.evidence.header}<p class="small">Column headings · {card.evidence.header}</p>{/if}
           <blockquote>{card.evidence.quote}</blockquote>
         {/if}
       {:else if editedEvidence}
         <p class="muted small">Use the page image to check the corrected relationship.</p>
-      {:else if card.evidence.kind === 'diagram'}
+      {:else if card.evidence?.kind === 'diagram'}
         <p>{card.evidence.description}</p>
-      {:else}
+      {:else if card.evidence?.kind === 'arrow'}
         <p><strong>{card.evidence.from}</strong> → <strong>{card.evidence.to}</strong></p>
       {/if}
       {#if source.kind === 'sample'}<p class="muted small">{sampleSourceText}</p>{/if}

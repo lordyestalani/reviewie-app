@@ -33,7 +33,7 @@
         {#if reviewer.round}<span class="progress-text">{reviewer.round.completed} of {reviewer.round.total} attempts</span>{/if}
       </div>
       {#if reviewer.round}<progress max={Math.max(1, reviewer.round.total)} value={reviewer.round.completed} aria-label="Round progress"></progress>{/if}
-      <h2 id="question-title">{card.question}</h2>
+      <h2 id="question-title" tabindex="-1">{card.question}</h2>
       {#if feedback}
         <div class="feedback" role="status">
           <strong>{ratings.find(item => item.value === feedback?.result.rating)?.label}</strong>

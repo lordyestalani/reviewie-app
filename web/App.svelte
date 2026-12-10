@@ -1,10 +1,13 @@
 <script lang="ts">
   import type { Choice } from '../src/contracts.ts';
   import { BackupError, createBackup, readBackup } from './backup';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { checkAiConnection, type AiStatus, type Feedback } from './api';
   import { openPdf, parseRange, type PdfDocument } from './pdf';
   import { sampleCards, sampleTitle } from './sample';
+  import ReviewerOverview from './ReviewerOverview.svelte';
+  import SourcePanel from './SourcePanel.svelte';
+  import { quizPool } from './quiz';
   import QuizPanel from './QuizPanel.svelte';
   import GenerationPanel from './GenerationPanel.svelte';
   import LibraryView from './LibraryView.svelte';
@@ -47,6 +50,11 @@
   let editError = $state('');
   let choiceEditor = $state.raw<StudyCard | null>(null);
   let quizView = $state<'create' | 'resume' | null>(null);
+  let quizInitialMode = $state<'practice' | 'exam'>('practice');
+  let sourceDialog: HTMLDialogElement;
+  let sourcePage = $state<number>();
+  let sourceCard = $state<StudyCard>();
+
 
   let loading = $state(true);
   let ai = $state<AiStatus | null>(null);
@@ -142,7 +150,8 @@
     choiceEditor = null;
   }
 
-  function setQuizView(view: typeof quizView) {
+  function setQuizView(view: typeof quizView, mode: 'practice' | 'exam' = 'practice') {
+    quizInitialMode = mode;
     quizView = view;
     if (view) {
       feedbackController.cancelAnswer();
@@ -153,6 +162,20 @@
       if (view) localStorage.setItem(quizViewKey, activeId);
       else localStorage.removeItem(quizViewKey);
     } catch { /* optional navigation preference */ }
+  }
+
+  async function revealStudy() {
+    if (quizView) setQuizView(null);
+    await tick();
+    document.getElementById('question-title')?.focus();
+  }
+
+  function revealSource(page?: number, selectedCard?: StudyCard) {
+    if (!reviewer) return;
+    sourcePage = page ?? (reviewer.source.kind === 'sample' ? 1 : card?.page ?? reviewer.selection[0]);
+    if (sourcePage === undefined) return;
+    sourceCard = selectedCard;
+    sourceDialog.showModal();
   }
 
   function navigate(id = '') {
@@ -466,7 +489,7 @@
         <h1>{reviewer.title}</h1>
         <p class="muted">{eligible} {eligible === 1 ? 'card' : 'cards'}{reviewer.source.kind === 'pdf' ? ` · ${reviewer.selection.length} selected pages` : ''}</p>
       </div>
-      <div class="actions reviewer-actions">
+      <div class="actions reviewer-actions" id="reviewer-manage" tabindex="-1">
         <button class="button quiet compact" type="button" disabled={!canExportBackup(reviewer.id)} onclick={() => reviewer && openBackup(reviewer)}>Export backup</button>
         <button class="button quiet compact" type="button" aria-label={`Rename ${reviewer.title}`} onclick={() => reviewer && openRename(reviewer)}>Rename</button>
         <button class="button quiet compact" type="button" aria-label={`Delete ${reviewer.title}`} onclick={() => reviewer && confirmDelete(reviewer)}>Delete</button>
@@ -520,6 +543,15 @@
       </details>
     {/if}
 
+    {#if !quizView}
+    <ReviewerOverview {reviewer} {busy} offline={ai === 'unavailable' || ai === 'paused'}
+      learn={() => { if (!nextCard) start('quick'); void revealStudy(); }}
+      practice={() => { if (reviewer && quizPool(reviewer).length) setQuizView('create');
+        else { if (!nextCard) start('quick'); void revealStudy(); } }}
+      exam={() => setQuizView(reviewer?.quiz?.status === 'active' ? 'resume' : 'create', 'exam')}
+      viewSource={() => revealSource()} manage={() => document.getElementById('reviewer-manage')?.focus()} />
+    {/if}
+
     <GenerationPanel {reviewer} {busy} {sourceOmitted} {ai} conflict={store.hasConflict(reviewer.id)}
       stopped={runner.isStopped(reviewer.id)} processing={runner.processing(reviewer.id)}
       stop={() => reviewer && runner.stopPreparation(reviewer.id)}
@@ -528,7 +560,7 @@
 
     {#if quizView}
       <QuizPanel {reviewer} busy={busy || runner.isConverting(reviewer.id)} canGenerate={!sourceOmitted && ai === 'ready' && !store.hasConflict(reviewer.id)}
-        generate={() => reviewer && runner.generateMoreQuestions(reviewer.id)} create={quizView === 'create'} close={() => setQuizView(null)}
+        generate={() => reviewer && runner.generateMoreQuestions(reviewer.id)} create={quizView === 'create'} initialMode={quizInitialMode} close={() => setQuizView(null)}
         update={apply => store.change(activeId, apply)} />
     {:else}
       <div class="actions quiz-toolbar" aria-label="Reviewer activities">
@@ -548,6 +580,13 @@
     {/if}
   {/if}
 </main>
+
+<dialog bind:this={sourceDialog} aria-label="Reviewer source" onclose={() => { sourcePage = undefined; sourceCard = undefined; }}>
+  {#if reviewer && sourcePage !== undefined}
+    <SourcePanel reviewerId={reviewer.id} source={reviewer.source} card={sourceCard ?? { page: sourcePage }}
+      expanded close={() => sourceDialog.close()} />
+  {/if}
+</dialog>
 
 <dialog bind:this={restoreDialog} aria-labelledby="restore-title" oncancel={(event) => { if (restoreBusy) event.preventDefault(); }}>
   <h2 id="restore-title">Restore backup</h2>
