@@ -27,7 +27,10 @@ export type StudyCard = Card & {
   provenance?: 'local-template' | 'ai' | 'learner';
   simplifiedExplanation?: string;
 };
-export type Attempt = { cardId: string; rating: Rating; at: number; recallRevision?: number; answer?: string };
+export type Attempt = {
+  cardId: string; rating: Rating; at: number; recallRevision?: number; answer?: string;
+  method?: 'self' | 'ai' | 'override'; correction?: string;
+};
 type ChoiceAttempt = { revision: number; stage: 'automatic' | 'manual' | 'no-context' };
 export type Round = { queue: string[]; retry: string[]; total: number; completed: number };
 export type Reviewer = {
@@ -38,6 +41,7 @@ export type Reviewer = {
   pageStates: Record<number, PageState>;
   cards: StudyCard[];
   history: Attempt[];
+  keepTypedAnswers?: false;
   recallDraft?: { cardId: string; recallRevision: number; answer: string };
   round: Round | null;
   parkedPractice?: { round: Round | null; recallDraft?: Reviewer['recallDraft']; cardIds: string[] };
@@ -278,6 +282,20 @@ export function latestRecallAttempts(cards: StudyCard[], history: Attempt[]) {
   return latest;
 }
 
+export function currentRecallResults(cards: StudyCard[], history: Attempt[]) {
+  const byId = new Map(cards.map(card => [card.id, card]));
+  const results = new Map<string, Attempt[]>();
+  for (const attempt of history) {
+    const card = byId.get(attempt.cardId);
+    if (!card || !matchesRecallRevision(card, attempt)) continue;
+    const attempts = results.get(card.id);
+    if (attempts) attempts.push(attempt);
+    else results.set(card.id, [attempt]);
+  }
+  for (const attempts of results.values()) attempts.sort((left, right) => left.at - right.at);
+  return results;
+}
+
 function quickOrder(eligible: StudyCard[], history: Attempt[], random: () => number) {
   const lastAttempts = latestRecallAttempts(eligible, history);
   const ordered = eligible.map(card => ({ id: card.id, attempt: lastAttempts.get(card.id), tie: random() }));
@@ -350,7 +368,21 @@ export function currentRecallDraft(reviewer: Reviewer) {
   return card && draft?.cardId === card.id && draft.recallRevision === recallRevision(card) ? draft.answer : '';
 }
 
+export function withoutTypedAnswers(reviewer: Reviewer): Reviewer {
+  return {
+    ...reviewer, recallDraft: undefined,
+    history: reviewer.history.map(({ answer: _answer, correction: _correction, ...attempt }) => attempt),
+    ...(reviewer.parkedPractice ? { parkedPractice: { ...reviewer.parkedPractice, recallDraft: undefined } } : {}),
+  };
+}
+
+export function setAnswerRetention(reviewer: Reviewer, keep: boolean): Reviewer {
+  if ((reviewer.keepTypedAnswers !== false) === keep) return reviewer;
+  return { ...(keep ? reviewer : withoutTypedAnswers(reviewer)), keepTypedAnswers: keep ? undefined : false, updatedAt: Date.now() };
+}
+
 export function saveRecallDraft(reviewer: Reviewer, answer: string): Reviewer {
+  if (reviewer.keepTypedAnswers === false) return reviewer;
   const card = currentCard(reviewer);
   if (!card || answer.length > limits.answer || currentRecallDraft(reviewer) === answer) return reviewer;
   return { ...reviewer, updatedAt: Date.now(),
@@ -358,7 +390,7 @@ export function saveRecallDraft(reviewer: Reviewer, answer: string): Reviewer {
 }
 
 export function rateCard(reviewer: Reviewer, cardId: string, submittedRevision: number, rating: Rating, at = Date.now(),
-  answer = currentRecallDraft(reviewer)): Reviewer {
+  answer = currentRecallDraft(reviewer), assessment?: Pick<Attempt, 'method' | 'correction'>): Reviewer {
   const { round } = reviewer;
   const card = currentCard(reviewer);
   if (!round || card?.id !== cardId || recallRevision(card) !== submittedRevision) return reviewer;
@@ -376,7 +408,9 @@ export function rateCard(reviewer: Reviewer, cardId: string, submittedRevision: 
     ...reviewer,
     recallDraft: undefined,
     history: [...reviewer.history, { cardId, rating, at, recallRevision: submittedRevision,
-      ...(answer ? { answer: answer.slice(0, limits.answer) } : {}) }],
+      ...(assessment?.method ? { method: assessment.method } : {}),
+      ...(reviewer.keepTypedAnswers !== false && answer ? { answer: answer.slice(0, limits.answer) } : {}),
+      ...(reviewer.keepTypedAnswers !== false && assessment?.correction ? { correction: assessment.correction.slice(0, 1_000) } : {}) }],
     round: {
       queue, retry, total: round.total + Number(repeatNow), completed: round.completed + 1,
     },
@@ -452,6 +486,6 @@ export function markUnderstood(reviewer: Reviewer, cardId: string, at = Date.now
   if (!last || last.rating === 'understood') return reviewer;
   return {
     ...reviewer, updatedAt: at, round: removeFromRound(reviewer.round, cardId),
-    history: [...reviewer.history, { cardId, rating: 'understood', at, recallRevision: recallRevision(card) }],
+    history: [...reviewer.history, { cardId, rating: 'understood', at, recallRevision: recallRevision(card), method: 'override' }],
   };
 }

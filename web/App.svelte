@@ -6,6 +6,7 @@
   import { openPdf, parseRange, type PdfDocument } from './pdf';
   import { sampleCards, sampleTitle } from './sample';
   import ReviewerOverview from './ReviewerOverview.svelte';
+  import StudyProgress from './StudyProgress.svelte';
   import CardBrowser from './CardBrowser.svelte';
   import AddSourceCard from './AddSourceCard.svelte';
   import SourcePanel from './SourcePanel.svelte';
@@ -21,7 +22,7 @@
   import { createGenerationRunner } from './generation-runner.svelte';
   import {
     addLearnerCard, currentCard, editCard, editChoice, excludeCard, restoreCard, makeReviewer,
-    rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, startRound, startScopedPractice, returnToRegularPractice, type ReviewMode, type Reviewer, type StudyCard,
+    rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, setAnswerRetention, startRound, startScopedPractice, returnToRegularPractice, type ReviewMode, type Reviewer, type StudyCard,
   } from './study';
 
   type Rating = Feedback['rating'];
@@ -46,7 +47,8 @@
   let card = $derived(feedback ? reviewer?.cards.find(item => item.id === feedback?.card.id) : nextCard);
   let phase = $state<'learn' | 'recall' | 'self'>('learn');
   let showSource = $state(false);
-  let answer = $derived(reviewer ? currentRecallDraft(reviewer) : '');
+  let temporaryAnswer = $state('');
+  let answer = $derived(reviewer?.keepTypedAnswers === false ? temporaryAnswer : reviewer ? currentRecallDraft(reviewer) : '');
   let edit = $state<{ id: string; question: string; explanation: string; ideas: string } | null>(null);
   let editError = $state('');
   let choiceEditor = $state.raw<StudyCard | null>(null);
@@ -54,7 +56,7 @@
   let quizInitialMode = $state<'practice' | 'exam'>('practice');
   let sourceDialog: HTMLDialogElement;
   let sourcePage = $state<number>();
-  let sourceCard = $state<StudyCard>();
+  let sourceCard = $state<Pick<StudyCard, 'page' | 'evidence'>>();
 
 
   let loading = $state(true);
@@ -98,7 +100,8 @@
   const studyActions = {
     resetCard, selfReview, rate, submitAnswer, openEditor, submitEdit, exclude, start,
     changeDraft(value: string) {
-      if (reviewer) store.change(reviewer.id, item => saveRecallDraft(item, value));
+      if (reviewer?.keepTypedAnswers === false) temporaryAnswer = value;
+      else if (reviewer) store.change(reviewer.id, item => saveRecallDraft(item, value));
     },
     simplify(item: StudyCard) {
       if (reviewer) void feedbackController.simplify(reviewer, item);
@@ -143,6 +146,7 @@
   }
 
   function resetCard() {
+    temporaryAnswer = '';
     feedbackController.reset();
     phase = 'learn';
     showSource = false;
@@ -171,7 +175,7 @@
     document.getElementById('question-title')?.focus();
   }
 
-  function revealSource(page?: number, selectedCard?: StudyCard) {
+  function revealSource(page?: number, selectedCard?: Pick<StudyCard, 'page' | 'evidence'>) {
     if (!reviewer) return;
     sourcePage = page ?? (reviewer.source.kind === 'sample' ? 1 : card?.page ?? reviewer.selection[0]);
     if (sourcePage === undefined) return;
@@ -285,7 +289,7 @@
   function rate(rating: Rating) {
     if (!reviewer || !nextCard || phase !== 'self') return;
     const card = nextCard;
-    if (store.change(reviewer.id, item => rateCard(item, card.id, recallRevision(card), rating))) resetCard();
+    if (store.change(reviewer.id, item => rateCard(item, card.id, recallRevision(card), rating, undefined, answer, { method: 'self' }))) resetCard();
   }
 
   function submitAnswer(event: SubmitEvent) {
@@ -309,6 +313,7 @@
       return;
     }
     if (store.change(reviewer.id, item => editCard(item, id, { question, explanation, expectedIdeas }))) {
+      if (id === nextCard?.id) temporaryAnswer = '';
       feedbackController.resetAnswer();
       edit = null;
     }
@@ -589,6 +594,12 @@
         <CardBrowser {reviewer} sourceAvailable={!sourceOmitted} conflicted={store.hasConflict(reviewer.id)}
           viewSource={card => revealSource(card.page, card)} practice={changePractice} returnToRegular={() => changePractice()} />
       {/key}
+      <StudyProgress {reviewer} sourceAvailable={!sourceOmitted} conflicted={store.hasConflict(reviewer.id)}
+        viewSource={card => revealSource(card.page, card)}
+        retention={keep => {
+          temporaryAnswer = '';
+          store.change(activeId, item => setAnswerRetention(item, keep));
+        }} />
       <StudyView {reviewer} {card} {feedback} {ai} {answer} {eligible} bind:phase bind:showSource bind:edit bind:choiceEditor {editError}
         answerError={feedbackController.answerError} answering={feedbackController.answering}
         rewriting={feedbackController.rewriting} rewriteNotice={feedbackController.rewriteNotice} actions={studyActions} />
@@ -618,7 +629,7 @@
 
 <dialog bind:this={backupDialog} aria-labelledby="backup-title">
   <h2 id="backup-title">Export backup</h2>
-  <p>The download includes saved study progress and typed answers. It is unencrypted, so store it somewhere private.</p>
+  <p>The download includes saved study progress and any typed answers kept by this reviewer’s settings. It is unencrypted, so store it somewhere private.</p>
   <form onsubmit={exportBackup}>
     {#if backupAllowsPdf}
       <label class="option"><input type="checkbox" bind:checked={includeBackupPdf} disabled={backupBusy} /> Include the original PDF</label>

@@ -1,5 +1,5 @@
 import { boundedText, limits, readCard, readChoice, record } from '../src/contracts.ts';
-import type { Reviewer } from './study.ts';
+import { withoutTypedAnswers, type Reviewer } from './study.ts';
 
 export const maxBackupBytes = 48 * 1024 * 1024;
 export const maxBackupPdfBytes = 24 * 1024 * 1024;
@@ -60,7 +60,10 @@ function validReviewer(value: unknown): value is Reviewer {
   if (cardIds.size !== reviewer.cards.length || !within(reviewer.history, 200_000) || !reviewer.history.every(value => {
     const attempt = record(value);
     return attempt && cardReference(attempt.cardId) && rating(attempt.rating) && natural(attempt.at)
-      && optional(attempt.recallRevision, natural) && optional(attempt.answer, answerText);
+      && optional(attempt.recallRevision, natural) && optional(attempt.answer, answerText)
+      && optional(attempt.method, method => method === 'self' || method === 'ai' || method === 'override')
+      && optional(attempt.correction, text => boundedText(text, 1_000))
+      && (reviewer.keepTypedAnswers !== false || (attempt.answer === undefined && attempt.correction === undefined));
   })) return false;
   const validDraft = (value: unknown) => {
     const draft = record(value);
@@ -73,10 +76,13 @@ function validReviewer(value: unknown): value is Reviewer {
       && within(round.retry, 20_000) && round.retry.every(cardReference)
       && natural(round.completed) && round.total === round.completed + round.queue.length);
   };
+  if (reviewer.keepTypedAnswers !== undefined && reviewer.keepTypedAnswers !== false) return false;
+  if (reviewer.keepTypedAnswers === false && reviewer.recallDraft !== undefined) return false;
   if (!optional(reviewer.recallDraft, validDraft) || !validRound(reviewer.round)) return false;
   if (reviewer.parkedPractice !== undefined) {
     const parked = record(reviewer.parkedPractice);
     if (!parked || !within(parked.cardIds, 20_000) || !parked.cardIds.length || !parked.cardIds.every(cardReference)
+      || (reviewer.keepTypedAnswers === false && parked.recallDraft !== undefined)
       || !optional(parked.recallDraft, validDraft) || !validRound(parked.round)) return false;
   }
 
@@ -193,7 +199,8 @@ function decodePdf(value: unknown): Blob | undefined {
 }
 
 export async function createBackup(snapshot: Snapshot, pdf?: Blob) {
-  const { storageRevision: _revision, ...reviewer } = snapshot;
+  const { storageRevision: _revision, ...saved } = snapshot;
+  const reviewer = saved.keepTypedAnswers === false ? withoutTypedAnswers(saved) : saved;
   const source = reviewer.source.kind === 'pdf' ? { kind: 'pdf', pageCount: reviewer.source.pageCount } : reviewer.source;
   if (pdf && source.kind !== 'pdf') throw new BackupError('This reviewer has no PDF to attach.');
   const payload = JSON.stringify({ reviewer: { ...reviewer, source }, ...(pdf ? { pdf: await encodePdf(pdf) } : {}) });

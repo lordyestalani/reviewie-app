@@ -28,6 +28,8 @@ The card browser filters saved questions by search text, topic, physical page, e
 
 **Review due cards** builds a saved round locally from current recall ratings and unseen questions. [Calendar review policy](docs/plans/calendar-review.md)
 
+**Study progress and mistakes** lists current recall outcomes, later ratings, and recent quiz mistakes with their sources. A reviewer can disable saving typed answers. That removes saved answers, answer-specific corrections, and drafts from this reviewer and future backups. **Get feedback** still sends the current answer after the learner requests it.
+
 ### Coverage of the selected pages
 
 The approved [quiz extension](docs/plans/feature.md) adds smart practice and mock exams from a single saved reviewer. A study card may carry one validated single-answer choice variant. The choice belongs to the current card revision. Editing the card invalidates that variant while keeping the ordinary review material usable. Uploaded visual cards stay in ordinary review until Reviewie can provide an answer-safe quiz figure and equivalent description. The bundled butterfly quiz has a prepared figure for its visual item. Quiz delivery and acceptance are tracked separately from Milestone 4.

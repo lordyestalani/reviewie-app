@@ -255,14 +255,14 @@ test('recall overrides keep old attempts and stamp only a current rubric', () =>
   const edited = editCard(legacy, corrected.id, { ...corrected, question: 'What does the corrected source say?' });
   assert.equal(markUnderstood(edited, corrected.id, 2), edited);
   const accepted = markUnderstood(edited, original.id, 2);
-  assert.deepEqual(accepted.history, [...legacy.history, { cardId: original.id, at: 2, rating: 'understood', recallRevision: 0 }]);
+  assert.deepEqual(accepted.history, [...legacy.history, { cardId: original.id, at: 2, rating: 'understood', recallRevision: 0, method: 'override' }]);
   const round = startRound(accepted, 'all');
   const advanced = rateCard(round, original.id, 0, 'understood', 3);
   const missed = rateCard(advanced, corrected.id, 1, 'missed', 4);
   const final = markUnderstood(missed, corrected.id, 5);
   assert.deepEqual(final.history.slice(-2), [
     { cardId: corrected.id, rating: 'missed', at: 4, recallRevision: 1 },
-    { cardId: corrected.id, rating: 'understood', at: 5, recallRevision: 1 },
+    { cardId: corrected.id, rating: 'understood', at: 5, recallRevision: 1, method: 'override' },
   ]);
   assert.deepEqual(final.history.slice(0, 2), legacy.history);
 });

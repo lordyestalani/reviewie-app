@@ -63,7 +63,8 @@ export function createFeedbackController(
     try {
       const result = await getFeedback(submitted, submittedAnswer.trim(), baseCardEdited(submitted), controller.signal);
       if (controller.signal.aborted || !isOpen(id) || pendingAnswer !== controller) return;
-      if (store.change(id, item => rateCard(item, submitted.id, recallRevision(submitted), result.rating, undefined, submittedAnswer))) {
+      if (store.change(id, item => rateCard(item, submitted.id, recallRevision(submitted), result.rating, undefined, submittedAnswer,
+        { method: 'ai', correction: result.correction }))) {
         feedback = { card: submitted, result };
         onReadyToProbe(controller.signal);
       }

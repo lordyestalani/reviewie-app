@@ -81,7 +81,7 @@
           {#if answerError}<p class="notice error" role="alert">{answerError}</p>{/if}
           {#if ai === 'paused'}<p class="muted small">The demo’s AI allowance is paused. You can use Self-review.</p>
           {:else if ai === 'unavailable'}<p class="muted small">AI feedback is unavailable. Self-review works offline.</p>{/if}
-          <p class="muted small">Typed answers are saved in this browser. Get feedback sends this answer and the card’s rubric and evidence to Cloudflare.</p>
+          <p class="muted small">{reviewer.keepTypedAnswers === false ? 'Typed answers stay in this tab until you leave the card.' : 'Typed answers are saved in this browser.'} Get feedback sends this answer and the card’s rubric and evidence to Cloudflare.</p>
           <div class="actions">
             <button class="button primary" type="submit" disabled={Boolean(answering) || !answer.trim() || ai === 'paused' || ai === 'unavailable'}>Get feedback</button>
             <button class="button secondary" type="button" onclick={actions.selfReview}>Self-review</button>
