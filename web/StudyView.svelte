@@ -76,6 +76,13 @@
           {/each}
         </div>
       {:else}
+        {#if card.evidence.kind !== 'text'}
+          {#if reviewer.source.kind === 'sample' && !baseCardEdited(card)}
+            <p class="small muted">The figure and its description leave one stage blank. Open source to reveal the full diagram.</p>
+          {:else}
+            <p class="small muted">This question depends on a figure. An equivalent description that keeps the answer hidden is unavailable. Choose Self-review to study the expected ideas.</p>
+          {/if}
+        {/if}
         <form onsubmit={actions.submitAnswer}>
           <label class="field">Answer <textarea value={answer} oninput={event => actions.changeDraft(event.currentTarget.value)} readonly={Boolean(answering)} rows="4" maxlength={limits.answer} placeholder="Explain it in your own words…"></textarea></label>
           {#if answerError}<p class="notice error" role="alert">{answerError}</p>{/if}
@@ -94,7 +101,9 @@
         {#if !showSource}<button class="button quiet compact" type="button" onclick={() => { showSource = true; }}>Open source</button>{/if}
       </div>
     </section>
-    <SourcePanel reviewerId={reviewer.id} source={reviewer.source} {card} expanded={showSource} close={() => { showSource = false; edit = null; choiceEditor = null; }}
+    <SourcePanel reviewerId={reviewer.id} source={reviewer.source} {card} expanded={showSource}
+      maskSample={phase === 'recall' && !feedback && !showSource && card.evidence.kind === 'arrow' && !baseCardEdited(card)}
+      close={() => { showSource = false; edit = null; choiceEditor = null; }}
       edit={() => { choiceEditor = null; actions.openEditor(); }}
       editChoices={card.evidence.kind === 'text' ? () => { edit = null; choiceEditor = card ?? null; } : undefined}
       editedEvidence={baseCardEdited(card)} mark={actions.override} canMark={Boolean(feedback && feedback.result.rating !== 'understood')} />

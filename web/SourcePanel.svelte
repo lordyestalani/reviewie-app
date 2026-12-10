@@ -1,12 +1,12 @@
 <script lang="ts">
   import { openPdf, type PdfDocument } from './pdf';
-  import { sampleDiagram, sampleDiagramAlt, sampleSourceText } from './sample';
+  import { sampleDiagram, sampleDiagramAlt, sampleQuestionDiagram, sampleQuestionDiagramAlt, sampleSourceText } from './sample';
   import { readPdfFile } from './storage';
   import type { Reviewer, StudyCard } from './study';
 
-  let { reviewerId, source, card, expanded, showTextQuote = true, close, edit, editChoices, mark, canMark, editedEvidence }: {
+  let { reviewerId, source, card, expanded, showTextQuote = true, maskSample = false, close, edit, editChoices, mark, canMark, editedEvidence }: {
     reviewerId: string; source: Reviewer['source']; card: Pick<StudyCard, 'page'> & Partial<Pick<StudyCard, 'evidence'>>; expanded: boolean;
-    showTextQuote?: boolean; close: () => void; edit?: () => void; editChoices?: () => void; mark?: () => void;
+    showTextQuote?: boolean; maskSample?: boolean; close: () => void; edit?: () => void; editChoices?: () => void; mark?: () => void;
     canMark?: boolean; editedEvidence?: boolean;
   } = $props();
 
@@ -72,7 +72,8 @@
       {#if expanded}<button class="button quiet compact" type="button" onclick={close}>Close source</button>{/if}
     </div>
     {#if source.kind === 'sample'}
-      <img class="source-image" src={sampleDiagram} alt={sampleDiagramAlt} />
+      <img class="source-image" src={maskSample ? sampleQuestionDiagram : sampleDiagram}
+        alt={maskSample ? sampleQuestionDiagramAlt : sampleDiagramAlt} />
     {:else if citation}
       <div class="source-zoom" role="group" aria-label="Source page zoom">
         <button class="button secondary compact" type="button" disabled={zoom <= 100} onclick={() => zoom -= 50}>Zoom out</button>

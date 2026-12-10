@@ -3,6 +3,8 @@ import type { Card, Choice } from '../src/contracts.ts';
 export const sampleTitle = 'The butterfly life cycle';
 
 export const sampleDiagram = new URL('./butterfly-cycle.svg', import.meta.url).href;
+export const sampleQuestionDiagram = new URL('./butterfly-question.svg', import.meta.url).href;
+export const sampleQuestionDiagramAlt = 'Four circles form a clockwise loop: Egg at upper left, Caterpillar at upper right, Chrysalis at lower right, and an unlabeled circle at lower left. Each circle points to the next.';
 export const sampleDiagramAlt = 'Four drawings connected by arrows in a circle. An egg on a leaf leads to a caterpillar, then a hanging chrysalis, then an adult butterfly. The arrow from the adult leads back to the egg.';
 
 const egg = 'A tiny caterpillar hatches from the egg.';

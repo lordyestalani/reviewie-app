@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sampleQuestionDiagram, sampleQuestionDiagramAlt } from './sample';
   import { tick, untrack } from 'svelte';
   import { limits } from '../src/contracts';
   import SourcePanel from './SourcePanel.svelte';
@@ -10,8 +11,6 @@
     update: (apply: (current: Reviewer) => Reviewer) => boolean;
   } = $props();
 
-  const figure = new URL('./butterfly-question.svg', import.meta.url).href;
-  const figureAlt = 'Four circles form a clockwise loop: Egg at upper left, Caterpillar at upper right, Chrysalis at lower right, and an unlabeled circle at lower left. Each circle points to the next.';
   const maxDefault = 10;
   let setup = $state(untrack(() => create || !reviewer.quiz));
   let mode = $state<QuizMode>(untrack(() => initialMode));
@@ -232,7 +231,7 @@
         <h2 id="quiz-stem" data-testid="quiz-stem" tabindex="-1" bind:this={focusTarget}>{item.stem}</h2>
       {/if}
       {#if item.authored}<p class="small muted">Choices authored on this device</p>{/if}
-      {#if item.figure}<img class="quiz-figure" src={figure} alt={figureAlt} />{/if}
+      {#if item.figure}<img class="quiz-figure" src={sampleQuestionDiagram} alt={sampleQuestionDiagramAlt} />{/if}
 
       <fieldset class="quiz-fieldset">
         <legend>Answer choices</legend>
