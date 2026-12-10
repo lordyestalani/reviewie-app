@@ -7,6 +7,9 @@
   },
   "scripts": {
     "test": "node --test",
+    "test:coverage": "node --test --experimental-test-coverage",
+    "test:a11y": "playwright test e2e/accessibility.spec.ts",
+    "check:perf": "node evaluation/storage-performance.mjs --smoke",
     "check": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.web.json",
     "dev:web": "vite --strictPort",
     "build": "vite build",
