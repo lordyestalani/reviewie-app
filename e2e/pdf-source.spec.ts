@@ -18,7 +18,7 @@ test('reads selected and cited pages in a large mixed PDF without reading the en
   await page.getByLabel('Page range').check();
   await page.getByLabel('From page').fill('10');
   await page.getByLabel('To page').fill('10');
-  await expect(page.getByText(/full image of that page, including other visible content/i)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Generate reviewer' })).toHaveAccessibleDescription(/full image of a selected page, including other visible content/i);
   await page.getByRole('button', { name: 'Generate reviewer' }).click();
   await page.getByRole('button', { name: 'Start review' }).click();
   await expect(page.getByRole('img', { name: 'Physical page 10 of the source PDF' })).toBeVisible();
