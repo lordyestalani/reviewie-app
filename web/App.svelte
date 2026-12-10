@@ -1,19 +1,21 @@
 <script lang="ts">
-  import { limits } from '../src/contracts.ts';
+  import type { Choice } from '../src/contracts.ts';
   import { BackupError, createBackup, readBackup } from './backup';
   import { onMount } from 'svelte';
   import { checkAiConnection, type AiStatus, type Feedback } from './api';
   import { openPdf, parseRange, type PdfDocument } from './pdf';
-  import { sampleCards, sampleDiagram, sampleDiagramAlt, sampleTitle } from './sample';
-  import ChoiceEditor from './ChoiceEditor.svelte';
+  import { sampleCards, sampleTitle } from './sample';
   import QuizPanel from './QuizPanel.svelte';
-  import SourcePanel from './SourcePanel.svelte';
+  import GenerationPanel from './GenerationPanel.svelte';
+  import LibraryView from './LibraryView.svelte';
+  import StudyView from './StudyView.svelte';
+  import UploadView from './UploadView.svelte';
   import { ReviewerConflictError } from './storage';
   import { createReviewerStore } from './reviewer-store.svelte';
   import { createFeedbackController } from './feedback-controller.svelte';
   import { createGenerationRunner } from './generation-runner.svelte';
   import {
-    baseCardEdited, currentCard, editCard, editChoice, excludeCard, restoreCard, makeReviewer,
+    currentCard, editCard, editChoice, excludeCard, restoreCard, makeReviewer,
     rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, startRound, type Reviewer, type StudyCard,
   } from './study';
 
@@ -21,9 +23,6 @@
   type RoundMode = 'quick' | 'all' | 'retry';
   const activeKey = 'reviewie-active';
   const quizViewKey = 'reviewie-quiz-view';
-  const ratings: { value: Rating; label: string }[] = [
-    { value: 'missed', label: 'Missed it' }, { value: 'partial', label: 'Almost' }, { value: 'understood', label: 'Got it' },
-  ];
 
   const store = createReviewerStore();
   const runner = createGenerationRunner(store, signal => void refreshAi(signal), signal => {
@@ -84,12 +83,24 @@
   let deleteDialog: HTMLDialogElement;
 
   let busy = $derived(Boolean(reviewer && runner.isRunning(reviewer.id)));
-  let failed = $derived(reviewer?.selection.filter(page => reviewer?.pageStates[page]?.status === 'failed') ?? []);
-  let pending = $derived(reviewer?.selection.filter(page => reviewer?.pageStates[page]?.status === 'pending') ?? []);
   let excludedCards = $derived(reviewer?.cards.filter(item => item.excluded) ?? []);
-  let localUnfinished = $derived(reviewer?.localPages ? reviewer.selection.filter(page =>
-    !reviewer?.localPages?.[page] || reviewer.localPages[page].failed) : []);
   let eligible = $derived(reviewer?.cards.filter(item => !item.excluded).length ?? 0);
+
+  const studyActions = {
+    resetCard, selfReview, rate, submitAnswer, openEditor, submitEdit, exclude, start,
+    changeDraft(value: string) {
+      if (reviewer) store.change(reviewer.id, item => saveRecallDraft(item, value));
+    },
+    simplify(item: StudyCard) {
+      if (reviewer) void feedbackController.simplify(reviewer, item);
+    },
+    override() {
+      if (reviewer) feedbackController.override(reviewer.id);
+    },
+    saveChoice(draft: StudyCard, choice: Choice) {
+      return store.change(activeId, current => editChoice(current, draft.id, draft.revision, choice));
+    },
+  };
 
   onMount(() => {
     const controller = new AbortController();
@@ -442,87 +453,12 @@
   {#if loading}
     <p role="status" class="notice">Opening your reviewers…</p>
   {:else if !reviewer}
-    {#if libraryError}<p role="alert" class="notice error">{libraryError}</p>{/if}
-    <section class="hero surface" aria-labelledby="home-title">
-      <div class="hero-copy">
-        <p class="eyebrow">Simplify and repeat</p>
-        <h1 id="home-title">Study in your<br class="desktop-break" /> own words.</h1>
-        <p class="lede">Turn a readable PDF into practice questions, revisit the source, and repeat what you miss.</p>
-        <div class="actions hero-actions">
-          <button class="button primary" type="button" onclick={trySample}>Try a sample <span aria-hidden="true">↗</span></button>
-          <label class="button secondary file-button" for="pdf-file">Upload a PDF</label>
-          <input id="pdf-file" class="file-input" aria-label="Upload a PDF" type="file" accept="application/pdf,.pdf" onchange={selectFile} />
-        </div>
-      </div>
-      <figure class="hero-figure">
-        <img src={sampleDiagram} alt={sampleDiagramAlt} />
-        <figcaption>{sampleTitle}</figcaption>
-      </figure>
-    </section>
-
-    {#if file}
-      <section class="surface upload" aria-labelledby="upload-title">
-        <div class="section-top">
-          <div><p class="eyebrow">New reviewer</p><h2 id="upload-title">{file.name}</h2></div>
-          <button class="button quiet compact" type="button" onclick={cancelUpload}>Cancel upload</button>
-        </div>
-        {#if preparing}<p role="status">Reading PDF on this device…</p>{/if}
-        {#if uploadError}<p role="alert" class="notice error">{uploadError}</p>{/if}
-        {#if pageCount}
-          <form onsubmit={submitUpload}>
-            <p>{pageCount} {pageCount === 1 ? 'page' : 'pages'} in the PDF. Page selections use the count from the start of the file, including covers.</p>
-            <fieldset>
-              <legend>Pages to study</legend>
-              <label class="option"><input type="radio" value="all" bind:group={rangeMode} /> Whole document</label>
-              <label class="option"><input type="radio" value="range" bind:group={rangeMode} /> Page range</label>
-              {#if rangeMode === 'range'}
-                <div class="range-fields">
-                  <label>From page <input inputmode="numeric" bind:value={first} /></label>
-                  <label>To page <input inputmode="numeric" bind:value={last} /></label>
-                </div>
-              {/if}
-            </fieldset>
-            <p class="privacy-note">Generating sends extracted text to Cloudflare Workers AI. When a selected page contains graphics, Cloudflare may also receive a full image of that page, including other visible content. If the quiz pool is empty, one follow-up may send up to three saved cards and their text quotes. Your original PDF stays in this browser. Typed feedback sends your answer and the card’s question, expected ideas, and evidence.</p>
-            {#if ai === 'paused'}
-              <p class="muted small">The demo’s AI allowance is paused. You can practice the sample and saved reviewers.</p>
-            {:else if ai === 'ready' && sharedAllowance}
-              <p class="muted small">Smaller requests may fit the remaining demo allowance when larger ones do not. If some pages cannot run, you can still study the saved cards and retry those pages after the daily reset.</p>
-            {/if}
-            <div class="actions">
-              <button class="button primary" type="submit" value="local">Prepare on this device</button>
-              <button class="button secondary" type="submit" value="ai" disabled={ai === 'paused'}>Generate reviewer</button>
-            </div>
-            <p class="muted small">Local preparation makes exact-source cards from supported glossary entries and tables. It works offline.</p>
-          </form>
-        {/if}
-      </section>
-    {/if}
-
-    <section class="library" aria-labelledby="library-title">
-      <div class="section-top">
-        <h2 id="library-title">Your reviewers</h2>
-        <button class="button secondary compact" type="button" onclick={() => { restoreError = ''; restoreDialog.showModal(); }}>Restore backup</button>
-      </div>
-      <p class="muted small">PDFs and study progress, including typed answers, are saved in this browser profile at this site address. Anyone using this profile can open them. Clearing site data or automatic browser cleanup can erase them. Open a reviewer to export a backup.</p>
-      {#if reviewers.length}
-        <ul class="reviewer-list">
-          {#each reviewers as saved (saved.id)}
-            <li class="surface reviewer-row">
-              <button class="reviewer-link" type="button" onclick={() => navigate(saved.id)}>
-                <span class="sheet-icon" aria-hidden="true">{saved.source.kind === 'sample' ? '↗' : '▤'}</span>
-                <span><strong>{saved.title}</strong><span class="muted small">{saved.cards.filter(item => !item.excluded).length} cards{saved.round?.queue.length ? ' · Round in progress' : ''}{store.isWriting(saved.id) ? ' · Saving to this device' : store.hasConflict(saved.id) ? ' · Changed in another tab' : store.saveFailed(saved.id) ? ' · Changes unsaved' : ''}</span></span>
-              </button>
-              <div class="actions reviewer-actions">
-                <button class="button quiet compact" aria-label={`Rename ${saved.title}`} type="button" onclick={() => openRename(saved)}>Rename</button>
-                <button class="button quiet compact" aria-label={`Delete ${saved.title}`} type="button" onclick={() => confirmDelete(saved)}>Delete</button>
-              </div>
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <p class="empty-library">Reviewers you create will appear here.</p>
-      {/if}
-    </section>
+    <LibraryView {libraryError} {reviewers} {trySample} {selectFile} {navigate} {openRename} {confirmDelete}
+      restoreBackup={() => { restoreError = ''; restoreDialog.showModal(); }}
+      isWriting={store.isWriting} hasConflict={store.hasConflict} saveFailed={store.saveFailed}>
+      <UploadView {file} {pageCount} {preparing} {uploadError} {ai} {sharedAllowance}
+        bind:rangeMode bind:first bind:last {cancelUpload} {submitUpload} />
+    </LibraryView>
   {:else}
     <div class="review-heading">
       <div>
@@ -584,98 +520,11 @@
       </details>
     {/if}
 
-    {#if busy && runner.isRunning(reviewer.id) && !runner.isStopped(reviewer.id)}
-      <button class="button secondary compact" type="button" onclick={() => reviewer && runner.stopPreparation(reviewer.id)}>Stop preparation</button>
-    {:else if runner.isStopped(reviewer.id)}
-      <p class="notice" role="status">Preparation stopped. Saved pages are available. Continue when you’re ready. A request already sent may have used AI allowance.</p>
-    {/if}
-
-    {#if reviewer.localPages}
-      <section class="surface generation" aria-label="Local preparation status">
-        {#if busy && !reviewer.enrichmentStarted}
-          <p role="status">{runner.processing(reviewer.id) ?? 'Preparing on this device…'}</p>
-        {:else if localUnfinished.length}
-          <p>Local preparation has {localUnfinished.length} unfinished {localUnfinished.length === 1 ? 'page' : 'pages'}.</p>
-          <button class="button secondary compact" type="button" disabled={sourceOmitted || store.hasConflict(reviewer.id)}
-            onclick={() => reviewer && runner.runLocalPreparation(reviewer, localUnfinished)}>Retry local preparation</button>
-        {:else}
-          <p><strong>Local preparation complete.</strong> Glossary and table cards cover the supported lookups on these pages. Other concepts may need further study.</p>
-          {#if !reviewer.enrichmentStarted}
-            <p class="small muted">Enrichment sends selected text, source structure and saved study objectives to Cloudflare. Pages with graphics may send full-page images.</p>
-            <button class="button secondary compact" type="button" disabled={sourceOmitted || busy || ai !== 'ready' || store.hasConflict(reviewer.id)}
-              onclick={() => reviewer && runner.runGeneration(reviewer, reviewer.selection)}>Enrich with AI</button>
-          {:else if !busy && !failed.length && !pending.length}
-            <p><strong>Enrichment complete.</strong></p>
-          {/if}
-        {/if}
-        <details>
-          <summary>Local page outcomes</summary>
-          <ul class="failure-list">
-            {#each reviewer.selection as page}
-              {@const outcome = reviewer.localPages[page]}
-              <li><strong>Page {page}</strong> · {outcome?.failed ? 'This page could not be read.' : !outcome ? 'Awaiting local preparation.'
-                : outcome.count ? `${outcome.count} ${outcome.count === 1 ? 'card' : 'cards'} added.` : 'No exact-source cards for a supported glossary or table lookup.'}</li>
-            {/each}
-          </ul>
-        </details>
-      </section>
-    {/if}
-
-    {#if reviewer.source.kind === 'pdf' && (!reviewer.localPages || reviewer.enrichmentStarted) && (busy || failed.length || pending.length)}
-      <section class="surface generation" aria-label="PDF generation status">
-        {#if busy}
-          <p role="status"><strong>Generating reviewer…</strong> {reviewer.selection.length - failed.length - pending.length} of {reviewer.selection.length} pages complete{runner.processing(reviewer.id) ? ` · ${runner.processing(reviewer.id)}` : ''}</p>
-        {/if}
-        {#if failed.length}
-          <p><strong>Pages to retry</strong></p>
-          <ul class="failure-list">
-            {#each failed as page}<li>Page {page} · {reviewer.pageStates[page].reason}</li>{/each}
-          </ul>
-        {/if}
-        {#if !busy && (failed.length || pending.length)}
-          {#if pending.length}
-            <ul class="failure-list">
-              {#each pending as page}<li>Page {page} · {reviewer.pageStates[page].reason ?? 'This page has not been submitted yet.'}</li>{/each}
-            </ul>
-          {/if}
-          <p class="muted small">Retrying sends extracted text and may send full images of unfinished pages with graphics to Cloudflare.
-            {#if reviewer.enrichmentStarted} Saved study objectives help identify repeats.{:else} If the quiz pool is empty, one follow-up may send up to three saved cards and their text quotes.{/if}</p>
-          <button class="button secondary compact" type="button" disabled={sourceOmitted || ai === 'paused'} onclick={() => reviewer && runner.runGeneration(reviewer, [...failed, ...pending].sort((a, b) => a - b))}>
-            {failed.length ? 'Retry failed pages' : 'Continue generation'}
-          </button>
-        {/if}
-      </section>
-    {/if}
-
-    {#if reviewer.source.kind === 'pdf' && (!reviewer.localPages || reviewer.enrichmentStarted) && !busy && reviewer.selection.some(page => reviewer?.pageStates[page]?.status !== 'pending')}
-      <details class="surface generation">
-        <summary>Selected page outcomes</summary>
-        <ul class="failure-list" aria-label="Selected page outcomes">
-          {#each reviewer.selection as page}
-            {@const state = reviewer.pageStates[page]}
-            {@const outcome = state?.outcome}
-            <li>
-              <strong>Page {page}</strong> ·
-              {#if state?.status === 'failed'}
-                Failed. See the retry list above.
-              {:else if state?.status === 'pending'}
-                Awaiting completion.
-              {:else if !outcome}
-                Page outcome was not recorded.
-              {:else if !outcome.added && !outcome.duplicates}
-                No viable proposal was saved.
-              {/if}
-              {#if outcome?.added}
-                {outcome.added} {outcome.added === 1 ? 'card' : 'cards'} added.
-              {/if}
-              {#if outcome?.duplicates}
-                Already covered ({outcome.duplicates} matching {outcome.duplicates === 1 ? 'card' : 'cards'}).
-              {/if}
-            </li>
-          {/each}
-        </ul>
-      </details>
-    {/if}
+    <GenerationPanel {reviewer} {busy} {sourceOmitted} {ai} conflict={store.hasConflict(reviewer.id)}
+      stopped={runner.isStopped(reviewer.id)} processing={runner.processing(reviewer.id)}
+      stop={() => reviewer && runner.stopPreparation(reviewer.id)}
+      prepare={pages => reviewer && runner.runLocalPreparation(reviewer, pages)}
+      generate={pages => reviewer && runner.runGeneration(reviewer, pages)} />
 
     {#if quizView}
       <QuizPanel {reviewer} busy={busy || runner.isConverting(reviewer.id)} canGenerate={!sourceOmitted && ai === 'ready' && !store.hasConflict(reviewer.id)}
@@ -692,108 +541,10 @@
       </div>
     {/if}
 
-    {#if !quizView && card}
-      <div class="study-layout">
-        <section class="surface study-card" aria-labelledby="question-title">
-          <div class="section-top card-meta">
-            <span class="eyebrow">{feedback ? 'Feedback' : phase === 'learn' ? 'Understand' : phase === 'self' ? 'Self-review' : 'Recall'}</span>
-            {#if reviewer.round}<span class="progress-text">{reviewer.round.completed} of {reviewer.round.total} attempts</span>{/if}
-          </div>
-          {#if reviewer.round}<progress max={Math.max(1, reviewer.round.total)} value={reviewer.round.completed} aria-label="Round progress"></progress>{/if}
-          <h2 id="question-title">{card.question}</h2>
-          {#if feedback}
-            <div class="feedback" role="status">
-              <strong>{ratings.find(item => item.value === feedback?.result.rating)?.label}</strong>
-              {#if feedback.result.gotRight}<p>{feedback.result.gotRight}</p>{/if}
-              {#if feedback.result.correction}<p>{feedback.result.correction}</p>{/if}
-            </div>
-            <button class="button primary" type="button" onclick={resetCard}>Next card</button>
-          {:else if phase === 'learn'}
-            <p class="explanation">{card.explanation}</p>
-            {#if card.simplifiedExplanation}
-              <p><strong>Simpler explanation</strong> {card.simplifiedExplanation}</p>
-            {:else if card.provenance === 'local-template' && card.evidence.kind === 'text' && !card.evidence.header && !baseCardEdited(card) && ai === 'ready'}
-              <p class="muted small" id="rewrite-disclosure">This sends the definition, question and evidence to Cloudflare.</p>
-              <button class="button quiet compact" type="button" aria-describedby="rewrite-disclosure" disabled={Boolean(feedbackController.rewriting)}
-                onclick={() => reviewer && card && feedbackController.simplify(reviewer, card)}>Explain more simply</button>
-              {#if feedbackController.rewriting}<p role="status" class="muted small">Checking a simpler explanation…</p>{/if}
-            {/if}
-            {#if feedbackController.rewriteNotice}<p role="status" class="muted small">{feedbackController.rewriteNotice}</p>{/if}
-            <div class="actions">
-              <button class="button primary" type="button" onclick={() => { phase = 'recall'; }}>Recall</button>
-              <button class="button secondary" type="button" onclick={selfReview}>Self-review</button>
-            </div>
-          {:else if phase === 'self'}
-            <p class="eyebrow answer-label">Expected ideas</p>
-            <ul class="idea-list">{#each card.expectedIdeas as idea}<li>{idea}</li>{/each}</ul>
-            <div class="actions ratings">
-              {#each ratings as rating}
-                <button class="button secondary" type="button" onclick={() => rate(rating.value)}>{rating.label}</button>
-              {/each}
-            </div>
-          {:else}
-            <form onsubmit={submitAnswer}>
-              <label class="field">Answer <textarea value={answer} oninput={event => reviewer && store.change(reviewer.id, item => saveRecallDraft(item, event.currentTarget.value))} readonly={Boolean(feedbackController.answering)} rows="4" maxlength={limits.answer} placeholder="Explain it in your own words…"></textarea></label>
-              {#if feedbackController.answerError}<p class="notice error" role="alert">{feedbackController.answerError}</p>{/if}
-              {#if ai === 'paused'}<p class="muted small">The demo’s AI allowance is paused. You can use Self-review.</p>
-              {:else if ai === 'unavailable'}<p class="muted small">AI feedback is unavailable. Self-review works offline.</p>{/if}
-              <p class="muted small">Typed answers are saved in this browser. Get feedback sends this answer and the card’s rubric and evidence to Cloudflare.</p>
-              <div class="actions">
-                <button class="button primary" type="submit" disabled={Boolean(feedbackController.answering) || !answer.trim() || ai === 'paused' || ai === 'unavailable'}>Get feedback</button>
-                <button class="button secondary" type="button" onclick={selfReview}>Self-review</button>
-              </div>
-              {#if feedbackController.answering}<p role="status" class="muted small">Getting feedback…</p>{/if}
-            </form>
-          {/if}
-          <div class="card-footer">
-            <span class="muted small">Page {card.page}</span>
-            {#if !showSource}<button class="button quiet compact" type="button" onclick={() => { showSource = true; }}>Open source</button>{/if}
-          </div>
-        </section>
-        <SourcePanel reviewerId={reviewer.id} source={reviewer.source} {card} expanded={showSource} close={() => { showSource = false; edit = null; choiceEditor = null; }}
-          edit={() => { choiceEditor = null; openEditor(); }}
-          editChoices={card.evidence.kind === 'text' ? () => { edit = null; choiceEditor = card ?? null; } : undefined}
-          editedEvidence={baseCardEdited(card)} mark={() => reviewer && feedbackController.override(reviewer.id)} canMark={Boolean(feedback && feedback.result.rating !== 'understood')} />
-      </div>
-
-      {#if choiceEditor && card.id === choiceEditor.id}
-        {@const draft = choiceEditor}
-        {#key draft}
-          <ChoiceEditor card={draft} close={() => choiceEditor = null}
-            save={choice => store.change(activeId, current => editChoice(current, draft.id, draft.revision, choice))} />
-        {/key}
-      {/if}
-
-      {#if edit}
-        <section class="surface editor" aria-labelledby="edit-title">
-          <div class="section-top"><h2 id="edit-title">Correct this card</h2><button class="button quiet compact" type="button" onclick={() => { edit = null; }}>Cancel edit</button></div>
-          <form onsubmit={submitEdit}>
-            <label class="field">Question <input bind:value={edit.question} maxlength="500" /></label>
-            <label class="field">Explanation <textarea bind:value={edit.explanation} maxlength="1500" rows="3"></textarea></label>
-            <label class="field">Expected ideas <textarea bind:value={edit.ideas} rows="4" aria-describedby="ideas-help"></textarea></label>
-            <p id="ideas-help" class="small muted">One idea per line. The citation stays on its original page.</p>
-            {#if editError}<p class="notice error" role="alert">{editError}</p>{/if}
-            <div class="actions"><button class="button primary" type="submit">Save changes</button><button class="button secondary" type="button" onclick={exclude}>Exclude card</button></div>
-          </form>
-        </section>
-      {/if}
-    {:else if !quizView}
-      <section class="surface round-summary" aria-label="Practice options">
-        {#if reviewer.round}
-          <p class="eyebrow">Practice</p><h2>Round complete</h2>
-          <p class="muted">{reviewer.round.completed} {reviewer.round.completed === 1 ? 'attempt' : 'attempts'} this round.</p>
-        {:else}
-          <p class="eyebrow">Practice</p><h2>{eligible ? 'Ready to review' : 'No cards to review yet'}</h2>
-          {#if eligible}<p class="muted">Quick review prioritizes difficult cards and brings back some familiar ones.</p>{/if}
-        {/if}
-        {#if eligible}
-          <div class="actions">
-            {#if reviewer.round?.retry.length}<button type="button" class="button primary" onclick={() => start('retry')}>Retry missed cards</button>{/if}
-            <button type="button" class="button primary" onclick={() => start('quick')}>Start review</button>
-            <button type="button" class="button secondary" onclick={() => start('all')}>Practice all</button>
-          </div>
-        {/if}
-      </section>
+    {#if !quizView}
+      <StudyView {reviewer} {card} {feedback} {ai} {answer} {eligible} bind:phase bind:showSource bind:edit bind:choiceEditor {editError}
+        answerError={feedbackController.answerError} answering={feedbackController.answering}
+        rewriting={feedbackController.rewriting} rewriteNotice={feedbackController.rewriteNotice} actions={studyActions} />
     {/if}
   {/if}
 </main>
