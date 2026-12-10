@@ -62,15 +62,22 @@ function validReviewer(value: unknown): value is Reviewer {
     return attempt && cardReference(attempt.cardId) && rating(attempt.rating) && natural(attempt.at)
       && optional(attempt.recallRevision, natural) && optional(attempt.answer, answerText);
   })) return false;
-  if (reviewer.recallDraft !== undefined) {
-    const draft = record(reviewer.recallDraft);
-    if (!draft || !cardReference(draft.cardId) || !natural(draft.recallRevision) || !answerText(draft.answer)) return false;
-  }
-  if (reviewer.round !== null) {
-    const round = record(reviewer.round);
-    if (!round || !within(round.queue, 40_000) || !round.queue.every(cardReference)
-      || !within(round.retry, 20_000) || !round.retry.every(cardReference)
-      || !natural(round.completed) || round.total !== round.completed + round.queue.length) return false;
+  const validDraft = (value: unknown) => {
+    const draft = record(value);
+    return Boolean(draft && cardReference(draft.cardId) && natural(draft.recallRevision) && answerText(draft.answer));
+  };
+  const validRound = (value: unknown) => {
+    if (value === null) return true;
+    const round = record(value);
+    return Boolean(round && within(round.queue, 40_000) && round.queue.every(cardReference)
+      && within(round.retry, 20_000) && round.retry.every(cardReference)
+      && natural(round.completed) && round.total === round.completed + round.queue.length);
+  };
+  if (!optional(reviewer.recallDraft, validDraft) || !validRound(reviewer.round)) return false;
+  if (reviewer.parkedPractice !== undefined) {
+    const parked = record(reviewer.parkedPractice);
+    if (!parked || !within(parked.cardIds, 20_000) || !parked.cardIds.length || !parked.cardIds.every(cardReference)
+      || !optional(parked.recallDraft, validDraft) || !validRound(parked.round)) return false;
   }
 
   const validPageMap = (value: unknown, test: (entry: unknown) => boolean) => {

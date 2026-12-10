@@ -6,6 +6,7 @@
   import { openPdf, parseRange, type PdfDocument } from './pdf';
   import { sampleCards, sampleTitle } from './sample';
   import ReviewerOverview from './ReviewerOverview.svelte';
+  import CardBrowser from './CardBrowser.svelte';
   import SourcePanel from './SourcePanel.svelte';
   import { quizPool } from './quiz';
   import QuizPanel from './QuizPanel.svelte';
@@ -19,7 +20,7 @@
   import { createGenerationRunner } from './generation-runner.svelte';
   import {
     currentCard, editCard, editChoice, excludeCard, restoreCard, makeReviewer,
-    rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, startRound, type Reviewer, type StudyCard,
+    rateCard, currentRecallDraft, saveRecallDraft, recallRevision, renameReviewer, startRound, startScopedPractice, returnToRegularPractice, type Reviewer, type StudyCard,
   } from './study';
 
   type Rating = Feedback['rating'];
@@ -265,6 +266,15 @@
 
   function start(mode: RoundMode) {
     if (reviewer && store.change(reviewer.id, item => startRound(item, mode))) resetCard();
+  }
+
+  function changePractice(cardIds?: string[]) {
+    if (!reviewer) return;
+    const changed = store.change(reviewer.id, item => cardIds ? startScopedPractice(item, cardIds) : returnToRegularPractice(item));
+    if (changed) {
+      resetCard();
+      void revealStudy();
+    }
   }
 
   function selfReview() {
@@ -574,6 +584,10 @@
     {/if}
 
     {#if !quizView}
+      {#key reviewer.id}
+        <CardBrowser {reviewer} sourceAvailable={!sourceOmitted} conflicted={store.hasConflict(reviewer.id)}
+          viewSource={card => revealSource(card.page, card)} practice={changePractice} returnToRegular={() => changePractice()} />
+      {/key}
       <StudyView {reviewer} {card} {feedback} {ai} {answer} {eligible} bind:phase bind:showSource bind:edit bind:choiceEditor {editError}
         answerError={feedbackController.answerError} answering={feedbackController.answering}
         rewriting={feedbackController.rewriting} rewriteNotice={feedbackController.rewriteNotice} actions={studyActions} />

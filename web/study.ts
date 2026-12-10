@@ -39,6 +39,7 @@ export type Reviewer = {
   history: Attempt[];
   recallDraft?: { cardId: string; recallRevision: number; answer: string };
   round: Round | null;
+  parkedPractice?: { round: Round | null; recallDraft?: Reviewer['recallDraft']; cardIds: string[] };
   quiz?: Quiz;
   quizSignals?: Record<string, QuizSignal>;
   generationMetrics?: InferenceMetrics;
@@ -283,7 +284,8 @@ function quickOrder(eligible: StudyCard[], history: Attempt[], random: () => num
 
 export function startRound(reviewer: Reviewer, mode: ReviewMode = 'quick', random = Math.random): Reviewer {
   if (reviewer.round?.queue.length) return reviewer;
-  const eligible = reviewer.cards.filter(card => !card.excluded);
+  const scope = reviewer.parkedPractice && new Set(reviewer.parkedPractice.cardIds);
+  const eligible = reviewer.cards.filter(card => !card.excluded && (!scope || scope.has(card.id)));
   const eligibleIds = new Set(eligible.map(card => card.id));
   const queue = mode === 'quick'
     ? quickOrder(eligible, reviewer.history, random)
@@ -291,6 +293,24 @@ export function startRound(reviewer: Reviewer, mode: ReviewMode = 'quick', rando
       ? [...eligibleIds]
       : reviewer.round?.retry.filter(id => eligibleIds.has(id)) ?? [];
   return { ...reviewer, updatedAt: Date.now(), round: { queue, retry: [], total: queue.length, completed: 0 } };
+}
+
+export function startScopedPractice(reviewer: Reviewer, cardIds: string[]): Reviewer {
+  if (reviewer.parkedPractice) return reviewer;
+  const selected = new Set(cardIds);
+  const queue = reviewer.cards.filter(card => selected.has(card.id) && !card.excluded).map(card => card.id);
+  if (!queue.length) return reviewer;
+  return {
+    ...reviewer, updatedAt: Date.now(), recallDraft: undefined,
+    parkedPractice: { round: reviewer.round, recallDraft: reviewer.recallDraft, cardIds: queue },
+    round: { queue, retry: [], total: queue.length, completed: 0 },
+  };
+}
+
+export function returnToRegularPractice(reviewer: Reviewer): Reviewer {
+  if (!reviewer.parkedPractice) return reviewer;
+  const { round, recallDraft } = reviewer.parkedPractice;
+  return { ...reviewer, updatedAt: Date.now(), round, recallDraft, parkedPractice: undefined };
 }
 
 export function currentCard(reviewer: Reviewer): StudyCard | undefined {
@@ -347,15 +367,9 @@ export function editCard(reviewer: Reviewer, cardId: string, edits: CardEdits): 
     && updated.expectedIdeas.length === card.expectedIdeas.length
     && updated.expectedIdeas.every((idea, index) => idea === card.expectedIdeas[index])) return reviewer;
 
-  let round = reviewer.round;
-  if (round?.retry.includes(cardId)) {
-    // Keep the first already-queued visit and remove repeats earned by the old rubric.
-    const first = round.queue.indexOf(cardId);
-    const queue = round.queue.filter((id, index) => id !== cardId || index === first);
-    round = { ...round, queue, retry: round.retry.filter(id => id !== cardId), total: round.completed + queue.length };
-  }
   return {
-    ...reviewer, round, updatedAt: Date.now(),
+    ...reviewer, round: discardOldRepeats(reviewer.round, cardId), updatedAt: Date.now(),
+    parkedPractice: updateParkedPractice(reviewer, cardId, discardOldRepeats),
     recallDraft: reviewer.recallDraft?.cardId === cardId ? undefined : reviewer.recallDraft,
     cards: reviewer.cards.map(candidate => candidate.id === cardId
       ? { ...candidate, ...updated, revision: candidate.revision + 1, recallRevision: undefined,
@@ -364,6 +378,20 @@ export function editCard(reviewer: Reviewer, cardId: string, edits: CardEdits): 
         generationFingerprint: candidate.generationFingerprint ?? cardContentKey(candidate) }
       : candidate),
   };
+}
+
+function discardOldRepeats(round: Round | null, cardId: string): Round | null {
+  if (!round?.retry.includes(cardId)) return round;
+  const first = round.queue.indexOf(cardId);
+  const queue = round.queue.filter((id, index) => id !== cardId || index === first);
+  return { ...round, queue, retry: round.retry.filter(id => id !== cardId), total: round.completed + queue.length };
+}
+
+function updateParkedPractice(reviewer: Reviewer, cardId: string, update: (round: Round | null, cardId: string) => Round | null) {
+  const parked = reviewer.parkedPractice;
+  if (!parked) return;
+  return { ...parked, round: update(parked.round, cardId),
+    recallDraft: parked.recallDraft?.cardId === cardId ? undefined : parked.recallDraft };
 }
 
 function removeFromRound(round: Round | null, cardId: string): Round | null {
@@ -378,6 +406,7 @@ export function excludeCard(reviewer: Reviewer, cardId: string): Reviewer {
   return {
     ...reviewer, updatedAt: Date.now(), round: removeFromRound(reviewer.round, cardId),
     recallDraft: reviewer.recallDraft?.cardId === cardId ? undefined : reviewer.recallDraft,
+    parkedPractice: updateParkedPractice(reviewer, cardId, removeFromRound),
     cards: reviewer.cards.map(card => card.id === cardId ? { ...card, excluded: true } : card),
   };
 }
