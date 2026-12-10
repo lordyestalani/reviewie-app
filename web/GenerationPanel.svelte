@@ -28,11 +28,11 @@
       <button class="button secondary compact" type="button" disabled={sourceOmitted || conflict}
         onclick={() => prepare(localUnfinished)}>Retry local preparation</button>
     {:else}
-      <p><strong>Local preparation complete.</strong> Glossary and table cards cover the supported lookups on these pages. Other concepts may need further study.</p>
+      <p><strong>Local preparation complete.</strong> {reviewer.cards.length ? "Glossary and table cards cover supported lookups on these pages." : "Local preparation found no supported questions. Open the source pages to study them, or choose AI enrichment when available."}</p>
       {#if !reviewer.enrichmentStarted}
-        <p class="small muted">Enrichment sends selected text, source structure and saved study objectives to Cloudflare. Pages with graphics may send full-page images.</p>
+        <p id="enrichment-disclosure" class="small muted">Enrichment sends selected text, source structure and saved study objectives to Cloudflare. Pages with graphics may send full-page images.</p>
         <button class="button secondary compact" type="button" disabled={sourceOmitted || busy || ai !== 'ready' || conflict}
-          onclick={() => generate(reviewer.selection)}>Enrich with AI</button>
+          aria-describedby="enrichment-disclosure" onclick={() => generate(reviewer.selection)}>Enrich with AI</button>
       {:else if !busy && !failed.length && !pending.length}
         <p><strong>Enrichment complete.</strong></p>
       {/if}

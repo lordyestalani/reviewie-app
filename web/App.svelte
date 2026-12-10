@@ -243,7 +243,7 @@
 
   function submitUpload(event: SubmitEvent) {
     event.preventDefault();
-    const local = (event.submitter as HTMLButtonElement | null)?.value === 'local';
+    const local = (event.submitter as HTMLButtonElement | null)?.value !== 'ai';
     if (!file || !preparedPdf || (!local && ai === 'paused')) return;
     let pages: number[];
     try {

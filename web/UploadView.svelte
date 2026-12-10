@@ -31,17 +31,19 @@
             </div>
           {/if}
         </fieldset>
-        <p class="privacy-note">Generating sends extracted text to Cloudflare Workers AI. When a selected page contains graphics, Cloudflare may also receive a full image of that page, including other visible content. If the quiz pool is empty, one follow-up may send up to three saved cards and their text quotes. Your original PDF stays in this browser. Typed feedback sends your answer and the card’s question, expected ideas, and evidence.</p>
+        <p>Prepare on this device to start with supported glossary and table questions. Saved cards become available as each page is processed.</p>
+        <p class="privacy-note" id="direct-generation-disclosure">Optional AI generation sends selected page text to Cloudflare Workers AI. Graphics may require a full image of a selected page, including other visible content. An empty quiz pool may trigger one follow-up with up to three cards and their text quotes. The original PDF stays in this browser.</p>
         {#if ai === 'paused'}
           <p class="muted small">The demo’s AI allowance is paused. You can practice the sample and saved reviewers.</p>
+        {:else if ai === 'unavailable'}
+          <p class="muted small">AI is currently unavailable. You can still prepare and study on this device.</p>
         {:else if ai === 'ready' && sharedAllowance}
           <p class="muted small">Smaller requests may fit the remaining demo allowance when larger ones do not. If some pages cannot run, you can still study the saved cards and retry those pages after the daily reset.</p>
         {/if}
         <div class="actions">
           <button class="button primary" type="submit" value="local">Prepare on this device</button>
-          <button class="button secondary" type="submit" value="ai" disabled={ai === 'paused'}>Generate reviewer</button>
+          <button class="button secondary" type="submit" value="ai" aria-describedby="direct-generation-disclosure" disabled={ai === 'paused'}>Generate reviewer</button>
         </div>
-        <p class="muted small">Local preparation makes exact-source cards from supported glossary entries and tables. It works offline.</p>
       </form>
     {/if}
   </section>
