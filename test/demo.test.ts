@@ -344,3 +344,16 @@ test('reserves before all eight calls for a four-page vision batch', async () =>
   assert.equal(response.headers.get('X-Reviewie-Reserved-Neurons'), String(reserved));
   assert.ok(payload.usage.neurons <= reserved && reserved <= dailyNeuronLimit);
 });
+
+test('keeps the full reservation when a successful provider result reports no usage', async () => {
+  const reserved = reservationCost(generateInput(fixturePage, []));
+  const worker = setup(async () => ({ response: { cards: [] } }));
+  worker.setAllowance(reserved);
+  const id = crypto.randomUUID();
+  const response = await worker.post(pageBody, id);
+  assert.equal(response.status, 200);
+  assert.equal(worker.reservations.get(id + ':0'), reserved);
+  assert.equal(worker.overages.size, 0);
+  assert.equal((await worker.post(pageBody)).status, 503);
+  assert.equal(worker.calls(), 1);
+});
