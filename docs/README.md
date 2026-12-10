@@ -4,7 +4,7 @@ Start with the [app README](../README.md), the [project reference](../PROJECT.md
 
 | Folder | Contents |
 | --- | --- |
-| [plans/](plans/) | [Quiz feature](plans/feature.md) and [local-first redesign](plans/redesign.md). |
+| [plans/](plans/) | [Quiz feature](plans/feature.md), [local-first redesign](plans/redesign.md), and [calendar review policy](plans/calendar-review.md). |
 | [audits/](audits/) | [First](audits/first-audit.md), [second](audits/second-audit.md), [third](audits/third-audit.md), and [fourth](audits/fourth-audit.md) audit reports. |
 | [evaluation/](evaluation/) | Milestone results, [deployment notes](evaluation/milestone-3.md), quiz checks, and comparisons. The [Ollama evaluations](evaluation/ollama/) cover the initial trial and simplification follow-up. |
 | [screenshots/](screenshots/) | Images used in the app walkthrough. |
