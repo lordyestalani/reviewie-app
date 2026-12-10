@@ -2,10 +2,10 @@
   import type { AiStatus } from './api';
   import type { Reviewer } from './study';
 
-  let { reviewer, busy, stopped, processing, sourceOmitted, conflict, ai, stop, prepare, generate }: {
+  let { reviewer, busy, stopped, processing, sourceOmitted, conflict, ai, stop, prepare, generate, viewPage }: {
     reviewer: Reviewer; busy: boolean; stopped: boolean; processing?: string; sourceOmitted: boolean;
     conflict: boolean; ai: AiStatus | null; stop: () => void;
-    prepare: (pages: number[]) => void; generate: (pages: number[]) => void;
+    prepare: (pages: number[]) => void; generate: (pages: number[]) => void; viewPage: (page: number) => void;
   } = $props();
   let failed = $derived(reviewer.selection.filter(page => reviewer.pageStates[page]?.status === 'failed'));
   let pending = $derived(reviewer.selection.filter(page => reviewer.pageStates[page]?.status === 'pending'));
@@ -43,7 +43,9 @@
         {#each reviewer.selection as page}
           {@const outcome = reviewer.localPages[page]}
           <li><strong>Page {page}</strong> · {outcome?.failed ? 'This page could not be read.' : !outcome ? 'Awaiting local preparation.'
-            : outcome.count ? `${outcome.count} ${outcome.count === 1 ? 'card' : 'cards'} added.` : 'No exact-source cards for a supported glossary or table lookup.'}</li>
+            : outcome.count ? `${outcome.count} ${outcome.count === 1 ? 'card' : 'cards'} added.` : 'No exact-source cards for a supported glossary or table lookup.'}
+            {#if !sourceOmitted}<button class="button quiet compact" type="button" aria-label={'View local physical page ' + page} onclick={() => viewPage(page)}>View page</button>{/if}
+          </li>
         {/each}
       </ul>
     </details>
@@ -76,16 +78,21 @@
   </section>
 {/if}
 
-{#if reviewer.source.kind === 'pdf' && (!reviewer.localPages || reviewer.enrichmentStarted) && !busy && reviewer.selection.some(page => reviewer?.pageStates[page]?.status !== 'pending')}
+{#if reviewer.source.kind === 'pdf' && (!reviewer.localPages || reviewer.enrichmentStarted)}
   <details class="surface generation">
     <summary>Selected page outcomes</summary>
+    <p class="muted small">Added counts describe processing results. Active cards reflect exclusions. Some concepts may still be missing.</p>
     <ul class="failure-list" aria-label="Selected page outcomes">
       {#each reviewer.selection as page}
         {@const state = reviewer.pageStates[page]}
         {@const outcome = state?.outcome}
+        {@const active = reviewer.cards.filter(card => card.page === page && !card.excluded).length}
         <li>
           <strong>Page {page}</strong> ·
-          {#if state?.status === 'failed'}
+          {#if reviewer.enrichmentStarted}Enrichment · {/if}
+          {#if state?.reason?.startsWith('This page was not submitted') || (state?.status === 'pending' && !state.reason)}
+            Not submitted.
+          {:else if state?.status === 'failed'}
             Failed. See the retry list above.
           {:else if state?.status === 'pending'}
             Awaiting completion.
@@ -100,6 +107,8 @@
           {#if outcome?.duplicates}
             Already covered ({outcome.duplicates} matching {outcome.duplicates === 1 ? 'card' : 'cards'}).
           {/if}
+          {active} active saved {active === 1 ? 'card' : 'cards'}.
+          {#if !sourceOmitted}<button class="button quiet compact" type="button" aria-label={'View physical page ' + page} onclick={() => viewPage(page)}>View page</button>{/if}
         </li>
       {/each}
     </ul>

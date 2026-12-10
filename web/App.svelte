@@ -554,7 +554,7 @@
 
     <GenerationPanel {reviewer} {busy} {sourceOmitted} {ai} conflict={store.hasConflict(reviewer.id)}
       stopped={runner.isStopped(reviewer.id)} processing={runner.processing(reviewer.id)}
-      stop={() => reviewer && runner.stopPreparation(reviewer.id)}
+      viewPage={page => revealSource(page)} stop={() => reviewer && runner.stopPreparation(reviewer.id)}
       prepare={pages => reviewer && runner.runLocalPreparation(reviewer, pages)}
       generate={pages => reviewer && runner.runGeneration(reviewer, pages)} />
 
