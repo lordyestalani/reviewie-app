@@ -3,6 +3,7 @@ import { cardContentKey, cardEvidenceKey } from '../src/contracts.ts';
 import { sampleCards } from './sample.ts';
 
 const databaseName = 'reviewie';
+export const reviewerDatabaseVersion = 4;
 const storeName = 'reviewers';
 const sourceStore = 'reviewerSources';
 type SavedReviewer = Reviewer & { storageRevision?: number };
@@ -16,7 +17,7 @@ function openDatabase(): Promise<IDBDatabase> {
       return;
     }
     // Existing tabs using the old write path must reload before they can save.
-    const request = indexedDB.open(databaseName, 4);
+    const request = indexedDB.open(databaseName, reviewerDatabaseVersion);
     let blocked = false;
     request.onupgradeneeded = event => {
       const sources = request.result.createObjectStore(sourceStore);

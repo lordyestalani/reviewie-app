@@ -14,6 +14,8 @@ The approved [portable backup format](docs/plans/portable-backups.md) describes 
 
 The [accuracy corpus](docs/evaluation/accuracy-corpus.md) extends evaluation beyond the original acceptance fixtures. Keep published holdout material out of tuning and retain separate results for simulated and live inference.
 
+The [release record](docs/releases.md) links transfer history, processing and storage versions, and build and deployment evidence. The [engineering checks](docs/evaluation/engineering-checks.md) describe the current verification commands.
+
 ## Architecture
 
 | Component | Responsibility |

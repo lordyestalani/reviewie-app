@@ -1,7 +1,8 @@
 import { normalizeQuote, pageSectionSpans, supportsCard, type Card, type Page } from '../src/contracts.ts';
 import { mergePageResults, type ChoiceCounts, type PageResult, type Reviewer, type SectionCheckpoint } from './study.ts';
 
-const processingVersion = JSON.stringify({ extraction: 4, templates: 1, generation: 5, verification: 8 });
+export const processingVersions = Object.freeze({ extraction: 4, templates: 1, generation: 5, verification: 8 });
+const processingVersion = JSON.stringify(processingVersions);
 export type PlannedSection = { key: string; input: Page };
 
 export async function planSections(page: Page, version = processingVersion): Promise<PlannedSection[]> {
